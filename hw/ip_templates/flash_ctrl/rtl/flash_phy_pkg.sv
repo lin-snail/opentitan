@@ -133,7 +133,7 @@ package flash_phy_pkg;
   typedef struct packed {
     logic ack;
     logic done;
-    logic [FullDataWidth-1:0] rdata;
+    logic [FullDataWidth*2-1:0] rdata;
   } flash_phy_prim_flash_rsp_t;
 
   typedef struct packed {

@@ -455,7 +455,7 @@ module flash_phy_core
     .req_o(flash_rd_req),
     .ack_i(ack),
     .done_i(done),
-    .data_i(arb_host_gnt_err ? {FullDataWidth{1'b1}} : flash_rdata),
+    .data_i(arb_host_gnt_err ? {(FullDataWidth){1'b1}} : flash_rdata),
     //scramble unit interface
     .calc_req_o(rd_calc_req),
     .calc_addr_o(rd_calc_addr),

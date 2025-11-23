@@ -35,7 +35,7 @@ module prim_generic_flash_bank #(
   input [DataWidth-1:0]              prog_data_i,
   output logic                       ack_o,
   output logic                       done_o,
-  output logic [DataWidth-1:0]       rd_data_o,
+  output logic [DataWidth*2-1:0]       rd_data_o,
   input                              init_i,
   output logic                       init_busy_o,
   input                              flash_power_ready_h_i,
@@ -205,7 +205,7 @@ module prim_generic_flash_bank #(
   end
 
   // latch read data from emulated memories the cycle after a read
-  logic [DataWidth-1:0] rd_data_q, rd_data_d;
+  logic [DataWidth*2-1:0] rd_data_q, rd_data_d;
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
       rd_data_q <= '0;
@@ -393,8 +393,8 @@ module prim_generic_flash_bank #(
 
   end // always_comb
 
-  logic [DataWidth-1:0] rd_data_main, rd_data_info;
-  logic [InfoTypes-1:0][DataWidth-1:0] rd_nom_data_info;
+  logic [DataWidth*2-1:0] rd_data_main, rd_data_info;
+  logic [InfoTypes-1:0][DataWidth*2-1:0] rd_nom_data_info;
 
   // data memory is requested whenver it's a transaction targetted at the data partition
   // OR if it's a bank erase
