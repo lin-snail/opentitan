@@ -45,14 +45,25 @@ module flash_top
   output logic [top_pkg::TL_DW-1:0]  hrdata_o,
   output logic                       hreadyout_o,
   output logic [1:0]                 hresp_o,
-  //input        tlul_pkg::tl_h2d_t core_tl_i,
-  //output       tlul_pkg::tl_d2h_t core_tl_o,
+
+  // Read‑only AHB slave for mem_tl (data port)
+  input  logic                       mem_hsel_i,
+  input  logic [top_pkg::TL_AW-1:0]  mem_haddr_i,
+  input  logic [1:0]                 mem_htrans_i,
+  input  logic [2:0]                 mem_hsize_i,
+  input  logic [2:0]                 mem_hburst_i,
+  input  logic                       mem_hready_i,
+  input  logic [3:0]                 mem_hprot_i,
+  output logic [top_pkg::TL_DW-1:0]  mem_hrdata_o,
+  output logic                       mem_hreadyout_o,
+  output logic [1:0]                 mem_hresp_o,
+  // note: no mem_hwrite_i / mem_hwdata_i / mem_hmastlock_i for read‑only port
 
   // Bus Interface
   input        tlul_pkg::tl_h2d_t prim_tl_i,
   output       tlul_pkg::tl_d2h_t prim_tl_o,
-  input        tlul_pkg::tl_h2d_t mem_tl_i,
-  output       tlul_pkg::tl_d2h_t mem_tl_o,
+  //input        tlul_pkg::tl_h2d_t mem_tl_i,
+  //output       tlul_pkg::tl_d2h_t mem_tl_o,
 
   // otp/lc/pwrmgr/keymgr Interface
   // SEC_CM: SCRAMBLE.KEY.SIDELOAD
@@ -106,25 +117,60 @@ module flash_top
   tlul_pkg::tl_h2d_t core_tl_h2d;
   tlul_pkg::tl_d2h_t core_tl_d2h;
 
-  tlul_adapter_ahb u_ahb2tl (
+  // TL for read‑only data port
+  tlul_pkg::tl_h2d_t mem_tl_h2d;
+  tlul_pkg::tl_d2h_t mem_tl_d2h;
+
+  // AHB -> TL adapter for core (R/W)
+  tlul_adapter_ahb u_ahb2tl_core (
     .clk_i      (clk_i),
     .rst_ni     (rst_ni),
     .tl_h2d_o   (core_tl_h2d),
     .tl_d2h_i   (core_tl_d2h),
-    .hsel_i,
-    .haddr_i,
-    .hwrite_i,
-    .htrans_i,
-    .hsize_i,
-    .hburst_i,
-    .hwdata_i,
-    .hready_i,
-    .hmastlock_i,
-    .hprot_i,
-    .hrdata_o,
-    .hreadyout_o,
-    .hresp_o
+    .hsel_i     (hsel_i),
+    .haddr_i    (haddr_i),
+    .hwrite_i   (hwrite_i),
+    .htrans_i   (htrans_i),
+    .hsize_i    (hsize_i),
+    .hburst_i   (hburst_i),
+    .hwdata_i   (hwdata_i),
+    .hready_i   (hready_i),
+    .hmastlock_i(hmastlock_i),
+    .hprot_i    (hprot_i),
+    .hrdata_o   (hrdata_o),
+    .hreadyout_o(hreadyout_o),
+    .hresp_o    (hresp_o)
   );
+
+  // AHB -> TL adapter for mem port (read‑only)
+  tlul_adapter_ahb #(
+    // if the adapter has a parameter to disable writes, set it here, otherwise
+    // writes will just return error/OKAY by default logic.
+    // .ReadOnly(1'b1)
+  ) u_ahb2tl_mem (
+    .clk_i      (clk_i),
+    .rst_ni     (rst_ni),
+    .tl_h2d_o   (mem_tl_h2d),
+    .tl_d2h_i   (mem_tl_d2h),
+    .hsel_i     (mem_hsel_i),
+    .haddr_i    (mem_haddr_i),
+    // tie‑off write‑related signals for read‑only functionality
+    .hwrite_i   (1'b0),
+    .htrans_i   (mem_htrans_i),
+    .hsize_i    (mem_hsize_i),
+    .hburst_i   (mem_hburst_i),
+    .hwdata_i   ('0),
+    .hready_i   (mem_hready_i),
+    .hmastlock_i(1'b0),
+    .hprot_i    (mem_hprot_i),
+    .hrdata_o   (mem_hrdata_o),
+    .hreadyout_o(mem_hreadyout_o),
+    .hresp_o    (mem_hresp_o)
+  );
+
+  // Connect TLUL mem port to adapter instead of external pins
+  //assign mem_tl_i = mem_tl_h2d;
+  //assign mem_tl_d2h = mem_tl_o;
 
   flash_ctrl #(
     .AlertAsyncOn   (AlertAsyncOn),
@@ -139,6 +185,9 @@ module flash_top
   ) u_flash_ctrl (
     .core_tl_i(core_tl_h2d),
     .core_tl_o(core_tl_d2h),
+    .mem_tl_i (mem_tl_h2d),
+    .mem_tl_o (mem_tl_d2h),
+    // ...existing connections...
     .*
   );
 
