@@ -13,6 +13,10 @@ module flash_ctrl_core_reg_top (
   input  tlul_pkg::tl_h2d_t tl_i,
   output tlul_pkg::tl_d2h_t tl_o,
 
+  // 新增: AHB 接口
+  input  flash_ahb_pkg::ahb_h2d_t ahb_i,
+  output flash_ahb_pkg::ahb_d2h_t ahb_o,
+
   // Output port for window
   output tlul_pkg::tl_h2d_t tl_win_o  [2],
   input  tlul_pkg::tl_d2h_t tl_win_i  [2],
@@ -29,6 +33,7 @@ module flash_ctrl_core_reg_top (
 );
 
   import flash_ctrl_reg_pkg::* ;
+  import flash_ahb_pkg::*; // 引入 AHB 类型
 
   localparam int AW = 9;
   localparam int DW = 32;
@@ -37,6 +42,10 @@ module flash_ctrl_core_reg_top (
   // register signals
   logic           reg_we;
   logic           reg_re;
+
+  // 目前未实现 AHB 寄存器访问逻辑，先给出安全默认响应
+  // 后续可在此处添加 ahb_i -> tl_reg_h2d 的适配逻辑
+  // assign ahb_o = '0;
   logic [AW-1:0]  reg_addr;
   logic [DW-1:0]  reg_wdata;
   logic [DBW-1:0] reg_be;
@@ -153,8 +162,8 @@ module flash_ctrl_core_reg_top (
     .clk_i  (clk_i),
     .rst_ni (rst_ni),
 
-    .tl_i (tl_reg_h2d),
-    .tl_o (tl_reg_d2h),
+    .ahb_i (ahb_i),
+    .ahb_o (ahb_o),
 
     .en_ifetch_i(prim_mubi_pkg::MuBi4False),
     .intg_error_o(),
