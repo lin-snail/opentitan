@@ -23,6 +23,34 @@ load(
 package(default_visibility = ["//visibility:public"])
 
 autogen_hjson_c_header(
+    name = "flash_ctrl_c_regs",
+    srcs = [
+        "//hw/top_earlgrey/ip_autogen/flash_ctrl:data/flash_ctrl.hjson",
+    ],
+)
+
+autogen_hjson_rust_header(
+    name = "flash_ctrl_rust_regs",
+    srcs = [
+        "//hw/top_earlgrey/ip_autogen/flash_ctrl:data/flash_ctrl.hjson",
+    ],
+)
+
+autogen_hjson_c_header(
+    name = "uart_c_regs",
+    srcs = [
+        "//hw/ip/uart/data:uart.hjson",
+    ],
+)
+
+autogen_hjson_rust_header(
+    name = "uart_rust_regs",
+    srcs = [
+        "//hw/ip/uart/data:uart.hjson",
+    ],
+)
+
+autogen_hjson_c_header(
     name = "rv_plic_c_regs",
     srcs = [
         "ip_autogen/rv_plic/data/rv_plic.hjson",

@@ -71,3 +71,8 @@ There might be some cases that needs to revise the template. As of now, a few
 modules are hard-coded such as RISC-V core and the debug module. If any of these
 modules need to be revised or some new modules not matching to the
 comportability spec, it needs to be manually instantiated in the template file.
+
+### How to build c_regs header
+```
+./bazelisk.sh build //hw/top_earlgrey:flash_ctrl_c_regs
+```
