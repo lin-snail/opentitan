@@ -71,25 +71,25 @@ module tb;
     .rst_n(rst_n)
   );
 
-  `define FLASH_DEVICE_HIER tb.dut.u_eflash.u_flash
+  `define FLASH_DEVICE_HIER tb.dut.u_flash_ctrl_ahb.u_eflash.u_flash
   assign fpp_if.req = `FLASH_DEVICE_HIER.flash_req_i;
   assign fpp_if.rsp = `FLASH_DEVICE_HIER.flash_rsp_o;
   for (genvar i = 0; i < flash_ctrl_pkg::NumBanks; i++) begin : gen_bank_loop
-    assign fpp_if.rreq[i] = tb.dut.u_eflash.gen_flash_cores[i].u_core.u_rd.req_i;
-    assign fpp_if.rdy[i] = tb.dut.u_eflash.gen_flash_cores[i].u_core.u_rd.rdy_o;
+    assign fpp_if.rreq[i] = tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[i].u_core.u_rd.req_i;
+    assign fpp_if.rdy[i] = tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[i].u_core.u_rd.rdy_o;
 
     assign flash_ctrl_if.hazard[i] =
-                        tb.dut.u_eflash.gen_flash_cores[i].u_core.u_rd.data_hazard[3:0];
+                        tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[i].u_core.u_rd.data_hazard[3:0];
     assign flash_ctrl_if.evict_prog[i] =
-                        tb.dut.u_eflash.gen_flash_cores[i].u_core.u_rd.prog_i;
+                        tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[i].u_core.u_rd.prog_i;
     assign flash_ctrl_if.evict_erase[i] =
-                        tb.dut.u_eflash.gen_flash_cores[i].u_core.u_rd.pg_erase_i;
+                        tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[i].u_core.u_rd.pg_erase_i;
     for (genvar j = 0; j < flash_phy_pkg::NumBuf; j++) begin : gen_per_buffer
       assign flash_ctrl_if.rd_buf[i][j] =
-                        tb.dut.u_eflash.gen_flash_cores[i].u_core.u_rd.read_buf[j];
+                        tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[i].u_core.u_rd.read_buf[j];
     end
   end
-  assign flash_ctrl_if.fatal_err = tb.dut.fatal_err;
+  assign flash_ctrl_if.fatal_err = tb.dut.u_flash_ctrl_ahb.fatal_err;
   `undef  FLASH_DEVICE_HIER
 
   `DV_ALERT_IF_CONNECT()
@@ -108,21 +108,21 @@ module tb;
   assign otp_rsp.rand_key   = flash_ctrl_if.otp_rsp.rand_key;
   assign otp_rsp.seed_valid = flash_ctrl_if.otp_rsp.seed_valid;
 
-  assign flash_ctrl_if.rd_buf_en   = tb.dut.u_flash_hw_if.rd_buf_en_o;
-  assign flash_ctrl_if.rma_state   = tb.dut.u_flash_hw_if.rma_state_q;
+  assign flash_ctrl_if.rd_buf_en   = tb.dut.u_flash_ctrl_ahb.u_flash_hw_if.rd_buf_en_o;
+  assign flash_ctrl_if.rma_state   = tb.dut.u_flash_ctrl_ahb.u_flash_hw_if.rma_state_q;
   assign flash_ctrl_if.prog_state0 =
-               tb.dut.u_eflash.gen_flash_cores[0].u_core.gen_prog_data.u_prog.state_q;
+               tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[0].u_core.gen_prog_data.u_prog.state_q;
   assign flash_ctrl_if.prog_state1 =
-               tb.dut.u_eflash.gen_flash_cores[1].u_core.gen_prog_data.u_prog.state_q;
-  assign flash_ctrl_if.lcmgr_state = tb.dut.u_flash_hw_if.state_q;
-  assign flash_ctrl_if.init = tb.dut.u_flash_hw_if.init_i;
-  assign flash_ctrl_if.host_gnt = tb.dut.u_eflash.gen_flash_cores[0].u_core.host_gnt;
-  assign flash_ctrl_if.ctrl_fsm_idle = tb.dut.u_eflash.gen_flash_cores[0].u_core.ctrl_fsm_idle;
+               tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[1].u_core.gen_prog_data.u_prog.state_q;
+  assign flash_ctrl_if.lcmgr_state = tb.dut.u_flash_ctrl_ahb.u_flash_hw_if.state_q;
+  assign flash_ctrl_if.init = tb.dut.u_flash_ctrl_ahb.u_flash_hw_if.init_i;
+  assign flash_ctrl_if.host_gnt = tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[0].u_core.host_gnt;
+  assign flash_ctrl_if.ctrl_fsm_idle = tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[0].u_core.ctrl_fsm_idle;
   assign flash_ctrl_if.host_outstanding =
-               tb.dut.u_eflash.gen_flash_cores[0].u_core.host_outstanding[1:0];
+               tb.dut.u_flash_ctrl_ahb.u_eflash.gen_flash_cores[0].u_core.host_outstanding[1:0];
 
   assign flash_ctrl_if.hw_rvalid =
-               tb.dut.u_flash_hw_if.rvalid_i;
+               tb.dut.u_flash_ctrl_ahb.u_flash_hw_if.rvalid_i;
 
   wire flash_test_v;
   assign (pull1, pull0) flash_test_v = 1'b1;
@@ -140,6 +140,8 @@ module tb;
     .clk_otp_i      (clk),
     .rst_otp_ni     (rst_n),
 
+    .core_tl2ahb_i('b0),
+    .core_tl2ahb_o(),
     // various tlul interfaces
     .core_tl_i(tl_if.h2d),
     .core_tl_o(tl_if.d2h),
@@ -237,23 +239,23 @@ module tb;
   // For eflash of a specific vendor implementation, set the hierarchy to the memory element
   // correctly when creating these instances in the extended testbench.
   `define FLASH_BANK_HIER(i)                                                            \
-      tb.dut.u_eflash.u_flash.gen_generic.u_impl_generic.gen_prim_flash_banks[i].       \
+      tb.dut.u_flash_ctrl_ahb.u_eflash.u_flash.gen_generic.u_impl_generic.gen_prim_flash_banks[i].       \
       u_prim_flash_bank
 
   `define FLASH_DATA_MEM_HIER(i)                                                        \
       `FLASH_BANK_HIER(i).u_mem.gen_generic.u_impl_generic.mem
 
   `define FLASH_DATA_MEM_HIER_STR(i)                                                    \
-      $sformatf({"tb.dut.u_eflash.u_flash.gen_generic.u_impl_generic.",                 \
+      $sformatf({"tb.dut.u_flash_ctrl_ahb.u_eflash.u_flash.gen_generic.u_impl_generic.",                 \
                  "gen_prim_flash_banks[%0d].u_prim_flash_bank.u_mem.gen_generic.",      \
                  "u_impl_generic.mem"}, i)
 
   `define FLASH_INFO_MEM_HIER(i, j)                                                     \
-      tb.dut.u_eflash.u_flash.gen_generic.u_impl_generic.gen_prim_flash_banks[i].       \
+      tb.dut.u_flash_ctrl_ahb.u_eflash.u_flash.gen_generic.u_impl_generic.gen_prim_flash_banks[i].       \
       u_prim_flash_bank.gen_info_types[j].u_info_mem.gen_generic.u_impl_generic.mem
 
   `define FLASH_INFO_MEM_HIER_STR(i, j)                                                 \
-      $sformatf({"tb.dut.u_eflash.u_flash.gen_generic.u_impl_generic.",                 \
+      $sformatf({"tb.dut.u_flash_ctrl_ahb.u_eflash.u_flash.gen_generic.u_impl_generic.",                 \
                  "gen_prim_flash_banks[%0d].u_prim_flash_bank.gen_info_types[%0d].",    \
                  "u_info_mem.gen_generic.u_impl_generic.mem"}, i, j)
 

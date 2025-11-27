@@ -10,9 +10,9 @@ module tlul_to_ahb_adapter
   input  ahb_d2h_t          ahb_i
 );
 
-  localparam int TL_AIW = tlul_pkg::TL_AIW;
-  localparam int TL_SZW = tlul_pkg::TL_SZW;
-  localparam int TL_DW  = tlul_pkg::TL_DW;
+  localparam int TL_AIW = top_pkg::TL_AIW;
+  localparam int TL_SZW = top_pkg::TL_SZW;
+  localparam int TL_DW  = top_pkg::TL_DW;
 
   typedef enum logic [1:0] {Idle, WaitAhb, Resp} state_e;
 
@@ -49,7 +49,7 @@ module tlul_to_ahb_adapter
     tl_resp.d_user     = resp_user_q;
 
     ahb_cmd         = '0;
-    ahb_cmd.hreadyin = 1'b1;
+    ahb_cmd.hready  = 1'b1;
 
     unique case (state_q)
       Idle: begin
@@ -62,7 +62,7 @@ module tlul_to_ahb_adapter
           ahb_cmd_d.haddr     = tl_i.a_address;
           ahb_cmd_d.hsize     = tl_i.a_size;
           ahb_cmd_d.hwdata    = tl_i.a_data;
-          ahb_cmd_d.hreadyin  = 1'b1;
+          ahb_cmd_d.hready    = 1'b1;
           resp_is_read_d      = ~is_write;
           resp_source_d       = tl_i.a_source;
           resp_size_d         = tl_i.a_size;
@@ -94,7 +94,7 @@ module tlul_to_ahb_adapter
       ahb_o = ahb_cmd;
     end else begin
       ahb_o = '0;
-      ahb_o.hreadyin = 1'b1;
+      ahb_o.hready = 1'b1;
     end
   end
 

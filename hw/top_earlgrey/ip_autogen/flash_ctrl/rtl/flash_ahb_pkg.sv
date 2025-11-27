@@ -26,4 +26,4 @@ package flash_ahb_pkg;
     // logic [1:0] hresp;
   } ahb_d2h_t;
 
-endpackage : flash_ahb_pkg
+endpackage // flash_ahb_pkg

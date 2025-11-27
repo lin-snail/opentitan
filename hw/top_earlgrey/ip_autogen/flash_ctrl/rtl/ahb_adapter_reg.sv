@@ -11,7 +11,7 @@
  * that removes TL-UL and exposes a simple AHB-Lite host interface instead.
  */
 
-module tlul_adapter_reg
+module ahb_adapter_reg
   import prim_mubi_pkg::mubi4_t;
 #(
   parameter  bit CmdIntgCheck      = 0,  // unused, kept for compat
@@ -68,14 +68,14 @@ module tlul_adapter_reg
   logic [RegBw-1:0]  ahb_be_q,    ahb_be_d;
 
   // Simple request detect: selected, valid NONSEQ/SEQ, not stalled
-  wire ahb_req = ahb_i.hsel & ahb_i.hreadyin & ahb_i.htrans[1];
+  wire ahb_req = ahb_i.hsel & ahb_i.hready & ahb_i.htrans[1];
 
   // Address decode: assume word-aligned, map HADDR[RegAw+1:2]
   wire [RegAw-1:0] ahb_addr_word = (RegAw <= 2) ? '0 : ahb_i.haddr[RegAw+1:2];
 
   // Byte enables from hsize, simple example (you can refine per spec)
   function automatic [RegBw-1:0] ahb_size_to_be(input [2:0] hsize, input [RegAw-1:0] addr);
-    automatic [RegBw-1:0] be;
+    logic [RegBw-1:0] be;
     be = '0;
     case (hsize[1:0])
       2'b00: be[addr[1:0]] = 1'b1;           // byte

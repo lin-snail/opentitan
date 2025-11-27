@@ -13,7 +13,7 @@ module flash_ctrl_core_reg_top (
   input  tlul_pkg::tl_h2d_t tl_i,
   output tlul_pkg::tl_d2h_t tl_o,
 
-  // 新增: AHB 接口
+  // create: AHB 接口
   input  flash_ahb_pkg::ahb_h2d_t ahb_i,
   output flash_ahb_pkg::ahb_d2h_t ahb_o,
 
@@ -154,7 +154,7 @@ module flash_ctrl_core_reg_top (
     end
   end
 
-  tlul_adapter_reg #(
+  ahb_adapter_reg #(
     .RegAw(AW),
     .RegDw(DW),
     .EnableDataIntgGen(1)
