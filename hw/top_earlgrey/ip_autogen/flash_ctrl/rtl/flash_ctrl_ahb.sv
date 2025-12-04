@@ -44,8 +44,8 @@ module flash_ctrl_ahb
   input lc_ctrl_pkg::lc_tx_t lc_nvm_debug_en_i,
 
   // Bus Interface
-  input        tlul_pkg::tl_h2d_t core_tl_i,
-  output       tlul_pkg::tl_d2h_t core_tl_o,
+  //input        tlul_pkg::tl_h2d_t core_tl_i,
+  //output       tlul_pkg::tl_d2h_t core_tl_o,
   input        tlul_pkg::tl_h2d_t prim_tl_i,
   output       tlul_pkg::tl_d2h_t prim_tl_o,
   input        tlul_pkg::tl_h2d_t mem_tl_i,
@@ -106,8 +106,8 @@ module flash_ctrl_ahb
   flash_ctrl_core_reg2hw_t reg2hw;
   flash_ctrl_core_hw2reg_t hw2reg;
 
-  tlul_pkg::tl_h2d_t tl_win_h2d [2];
-  tlul_pkg::tl_d2h_t tl_win_d2h [2];
+  flash_ahb_pkg::ahb_h2d_t ahb_win_h2d [2];
+  flash_ahb_pkg::ahb_d2h_t ahb_win_d2h [2];
 
   // Register module
   logic storage_err;
@@ -128,15 +128,15 @@ module flash_ctrl_ahb
     .rst_shadowed_ni,
 
     // TL-UL register bus
-    .tl_i(core_tl_i),
-    .tl_o(core_tl_o),
+    //.tl_i(core_tl_i),
+    //.tl_o(core_tl_o),
 
     // 新增: AHB 接口透传到 core_reg_top
     .ahb_i(core_ahb_i),
     .ahb_o(core_ahb_o),
 
-    .tl_win_o (tl_win_h2d),
-    .tl_win_i (tl_win_d2h),
+    .ahb_win_o (ahb_win_h2d),
+    .ahb_win_i (ahb_win_d2h),
 
     .reg2hw,
     .hw2reg,
@@ -520,8 +520,8 @@ module flash_ctrl_ahb
   tlul_lc_gate u_prog_tl_gate (
     .clk_i,
     .rst_ni,
-    .tl_h2d_i(tl_win_h2d[0]),
-    .tl_d2h_o(tl_win_d2h[0]),
+    .tl_h2d_i('b0),//ahb_win_h2d[0]
+    .tl_d2h_o(), //ahb_win_d2h[0]
     .tl_h2d_o(prog_tl_h2d),
     .tl_d2h_i(prog_tl_d2h),
     .flush_req_i('0),
@@ -657,8 +657,8 @@ module flash_ctrl_ahb
   ) u_to_rd_fifo (
     .clk_i,
     .rst_ni,
-    .tl_i                       (tl_win_h2d[1]),
-    .tl_o                       (tl_win_d2h[1]),
+    .tl_i                       ('b0),//ahb_win_h2d[1]
+    .tl_o                       (),//ahb_win_d2h[1]
     .en_ifetch_i                (prim_mubi_pkg::MuBi4False),
     .req_o                      (adapter_req),
     .req_type_o                 (),
@@ -1380,7 +1380,7 @@ module flash_ctrl_ahb
   // Assertions
   /////////////////////////////////
 
-  `ASSERT_KNOWN(TlDValidKnownO_A,       core_tl_o.d_valid )
+  /*todo ahb `ASSERT_KNOWN(TlDValidKnownO_A,       core_tl_o.d_valid )
   `ASSERT_KNOWN(TlAReadyKnownO_A,       core_tl_o.a_ready )
   `ASSERT_KNOWN_IF(RspPayLoad_A,        core_tl_o, core_tl_o.d_valid)
   `ASSERT_KNOWN(PrimTlDValidKnownO_A,   prim_tl_o.d_valid )
@@ -1388,7 +1388,7 @@ module flash_ctrl_ahb
   `ASSERT_KNOWN_IF(PrimRspPayLoad_A,    prim_tl_o, prim_tl_o.d_valid)
   `ASSERT_KNOWN(MemTlDValidKnownO_A,    mem_tl_o.d_valid )
   `ASSERT_KNOWN(MemTlAReadyKnownO_A,    mem_tl_o.a_ready )
-  `ASSERT_KNOWN_IF(MemRspPayLoad_A,     mem_tl_o, mem_tl_o.d_valid)
+  `ASSERT_KNOWN_IF(MemRspPayLoad_A,     mem_tl_o, mem_tl_o.d_valid)*/
   `ASSERT_KNOWN(FlashKnownO_A,          {flash_phy_req.req, flash_phy_req.rd,
                                          flash_phy_req.prog, flash_phy_req.pg_erase,
                                          flash_phy_req.bk_erase})

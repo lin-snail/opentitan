@@ -10,16 +10,16 @@ module flash_ctrl_core_reg_top (
   input clk_i,
   input rst_ni,
   input rst_shadowed_ni,
-  input  tlul_pkg::tl_h2d_t tl_i,
-  output tlul_pkg::tl_d2h_t tl_o,
+  //input  tlul_pkg::tl_h2d_t tl_i,
+  //output tlul_pkg::tl_d2h_t tl_o,
 
   // create: AHB 接口
   input  flash_ahb_pkg::ahb_h2d_t ahb_i,
   output flash_ahb_pkg::ahb_d2h_t ahb_o,
 
   // Output port for window
-  output tlul_pkg::tl_h2d_t tl_win_o  [2],
-  input  tlul_pkg::tl_d2h_t tl_win_i  [2],
+  output flash_ahb_pkg::ahb_h2d_t ahb_win_o  [2],
+  input  flash_ahb_pkg::ahb_d2h_t ahb_win_i  [2],
 
   // To HW
   output flash_ctrl_reg_pkg::flash_ctrl_core_reg2hw_t reg2hw, // Write
@@ -44,7 +44,7 @@ module flash_ctrl_core_reg_top (
   logic           reg_re;
 
   // 目前未实现 AHB 寄存器访问逻辑，先给出安全默认响应
-  // 后续可在此处添加 ahb_i -> tl_reg_h2d 的适配逻辑
+  // 后续可在此处添加 ahb_i -> ahb_reg_h2d 的适配逻辑
   // assign ahb_o = '0;
   logic [AW-1:0]  reg_addr;
   logic [DW-1:0]  reg_wdata;
@@ -57,16 +57,19 @@ module flash_ctrl_core_reg_top (
   logic [DW-1:0] reg_rdata_next;
   logic reg_busy;
 
-  tlul_pkg::tl_h2d_t tl_reg_h2d;
-  tlul_pkg::tl_d2h_t tl_reg_d2h;
+  flash_ahb_pkg::ahb_h2d_t ahb_reg_h2d;
+  flash_ahb_pkg::ahb_d2h_t ahb_reg_d2h;
 
 
   // incoming payload check
+  /*todo:ahb 
   logic intg_err;
   tlul_cmd_intg_chk u_chk (
     .tl_i(tl_i),
     .err_o(intg_err)
-  );
+  );*/
+  logic intg_err;
+  assign intg_err = 1'b0;
 
   // also check for spurious write enables
   logic reg_we_err;
@@ -95,56 +98,58 @@ module flash_ctrl_core_reg_top (
   assign intg_err_o = err_q | intg_err | reg_we_err;
 
   // outgoing integrity generation
-  tlul_pkg::tl_d2h_t tl_o_pre;
+  /*todo ahb tlul_pkg::tl_d2h_t tl_o_pre;
   tlul_rsp_intg_gen #(
     .EnableRspIntgGen(1),
     .EnableDataIntgGen(0)
   ) u_rsp_intg_gen (
     .tl_i(tl_o_pre),
     .tl_o(tl_o)
-  );
+  );*/
 
-  tlul_pkg::tl_h2d_t tl_socket_h2d [3];
-  tlul_pkg::tl_d2h_t tl_socket_d2h [3];
+  flash_ahb_pkg::ahb_h2d_t ahb_socket_h2d [3];
+  flash_ahb_pkg::ahb_d2h_t ahb_socket_d2h [3];
 
   logic [1:0] reg_steer;
 
   // socket_1n connection
-  assign tl_reg_h2d = tl_socket_h2d[2];
-  assign tl_socket_d2h[2] = tl_reg_d2h;
+  assign ahb_reg_h2d = ahb_socket_h2d[2];
+  assign ahb_socket_d2h[2] = ahb_reg_d2h;
 
-  assign tl_win_o[0] = tl_socket_h2d[0];
-  assign tl_socket_d2h[0] = tl_win_i[0];
-  assign tl_win_o[1] = tl_socket_h2d[1];
-  assign tl_socket_d2h[1] = tl_win_i[1];
+  assign ahb_win_o[0] = ahb_socket_h2d[0];
+  assign ahb_socket_d2h[0] = ahb_win_i[0];
+  assign ahb_win_o[1] = ahb_socket_h2d[1];
+  assign ahb_socket_d2h[1] = ahb_win_i[1];
 
   // Create Socket_1n
-  tlul_socket_1n #(
+  ahb_socket_1n #(
     .N            (3),
-    .HReqPass     (1'b1),
+    /*.HReqPass     (1'b1),
     .HRspPass     (1'b1),
     .DReqPass     ({3{1'b1}}),
     .DRspPass     ({3{1'b1}}),
     .HReqDepth    (4'h0),
     .HRspDepth    (4'h0),
     .DReqDepth    ({3{4'h0}}),
-    .DRspDepth    ({3{4'h0}}),
+    .DRspDepth    ({3{4'h0}}),*/
     .ExplicitErrs (1'b0)
   ) u_socket (
     .clk_i  (clk_i),
     .rst_ni (rst_ni),
-    .tl_h_i (tl_i),
-    .tl_h_o (tl_o_pre),
-    .tl_d_o (tl_socket_h2d),
-    .tl_d_i (tl_socket_d2h),
+    .ahb_h2d_i  (ahb_i),
+    .ahb_d2h_o  (ahb_o),         //tl_o_pre
+    .ahb_h2d_o  (ahb_socket_h2d),
+    .ahb_d2h_i  (ahb_socket_d2h),
     .dev_select_i (reg_steer)
   );
 
   // Create steering logic
   always_comb begin
     reg_steer =
-        tl_i.a_address[AW-1:0] inside {[432:435]} ? 2'd0 :
-        tl_i.a_address[AW-1:0] inside {[436:439]} ? 2'd1 :
+        //tl_i.a_address[AW-1:0] inside {[432:435]} ? 2'd0 :
+        //tl_i.a_address[AW-1:0] inside {[436:439]} ? 2'd1 :
+        ahb_i.haddr[AW-1:0] inside {[432:435]} ? 2'd0 :
+        ahb_i.haddr[AW-1:0] inside {[436:439]} ? 2'd1 :
         // Default set to register
         2'd2;
 
@@ -162,8 +167,8 @@ module flash_ctrl_core_reg_top (
     .clk_i  (clk_i),
     .rst_ni (rst_ni),
 
-    .ahb_i (ahb_i),
-    .ahb_o (ahb_o),
+    .ahb_i (ahb_reg_h2d),
+    .ahb_o (ahb_reg_d2h),
 
     .en_ifetch_i(prim_mubi_pkg::MuBi4False),
     .intg_error_o(),
@@ -13751,12 +13756,12 @@ module flash_ctrl_core_reg_top (
   `ASSERT_PULSE(wePulse, reg_we, clk_i, !rst_ni)
   `ASSERT_PULSE(rePulse, reg_re, clk_i, !rst_ni)
 
-  `ASSERT(reAfterRv, $rose(reg_re || reg_we) |=> tl_o_pre.d_valid, clk_i, !rst_ni)
+  //todo ahb `ASSERT(reAfterRv, $rose(reg_re || reg_we) |=> tl_o_pre.d_valid, clk_i, !rst_ni)
 
   `ASSERT(en2addrHit, (reg_we || reg_re) |-> $onehot0(addr_hit), clk_i, !rst_ni)
 
   // this is formulated as an assumption such that the FPV testbenches do disprove this
   // property by mistake
-  //`ASSUME(reqParity, tl_reg_h2d.a_valid |-> tl_reg_h2d.a_user.chk_en == tlul_pkg::CheckDis)
+  //`ASSUME(reqParity, ahb_reg_h2d.a_valid |-> ahb_reg_h2d.a_user.chk_en == tlul_pkg::CheckDis)
 
 endmodule

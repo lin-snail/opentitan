@@ -140,11 +140,11 @@ module tb;
     .clk_otp_i      (clk),
     .rst_otp_ni     (rst_n),
 
-    .core_tl2ahb_i('b0),
-    .core_tl2ahb_o(),
+    .core_tl2ahb_i(tl_if.h2d),
+    .core_tl2ahb_o(tl_if.d2h),
     // various tlul interfaces
-    .core_tl_i(tl_if.h2d),
-    .core_tl_o(tl_if.d2h),
+    .core_tl_i('b0),
+    .core_tl_o(),
     .prim_tl_i(prim_tl_if.h2d),
     .prim_tl_o(prim_tl_if.d2h),
     .mem_tl_i (eflash_tl_if.h2d),

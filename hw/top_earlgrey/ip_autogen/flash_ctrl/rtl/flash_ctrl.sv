@@ -132,8 +132,6 @@ module flash_ctrl
     .lc_seed_hw_rd_en_i             (lc_seed_hw_rd_en_i),
     .lc_escalate_en_i               (lc_escalate_en_i),
     .lc_nvm_debug_en_i              (lc_nvm_debug_en_i),
-    .core_tl_i                      (core_tl_i),
-    .core_tl_o                      (core_tl_o),
     .prim_tl_i                      (prim_tl_i),
     .prim_tl_o                      (prim_tl_o),
     .mem_tl_i                       (mem_tl_i),
