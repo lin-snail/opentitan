@@ -2,7 +2,7 @@ CAPI=2:
 # Copyright lowRISC contributors (OpenTitan project).
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
-name: ${instance_vlnv("lowrisc:ip:flash_ctrl:0.1")}
+name: lowrisc:opentitan:top_earlgrey_flash_ctrl:0.1
 description: "Flash Controller"
 virtual:
   - lowrisc:ip_interfaces:flash_ctrl
@@ -22,11 +22,13 @@ filesets:
       - lowrisc:prim:secded
       - lowrisc:prim:sparse_fsm
       - lowrisc:ip:otp_ctrl_pkg
-      - ${instance_vlnv("lowrisc:ip:flash_ctrl_pkg")}
-      - ${instance_vlnv("lowrisc:ip:flash_ctrl_reg")}
+      - lowrisc:opentitan:top_earlgrey_flash_ctrl_pkg
+      - lowrisc:opentitan:top_earlgrey_flash_ctrl_reg
       - lowrisc:ip:jtag_pkg
     files:
       - rtl/flash_ctrl.sv
+      - rtl/flash_ctrl_ahb.sv
+      - rtl/tlul_to_ahb_adapter.sv
       - rtl/flash_ctrl_erase.sv
       - rtl/flash_ctrl_prog.sv
       - rtl/flash_ctrl_rd.sv

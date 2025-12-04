@@ -12,7 +12,10 @@ filesets:
     depend:
       - lowrisc:tlul:headers
     files:
+      - rtl/flash_ahb_pkg.sv
       - rtl/flash_ctrl_reg_pkg.sv
+      - rtl/ahb_adapter_reg.sv
+      - rtl/ahb_socket_1n.sv
       - rtl/flash_ctrl_core_reg_top.sv
     file_type: systemVerilogSource
 
