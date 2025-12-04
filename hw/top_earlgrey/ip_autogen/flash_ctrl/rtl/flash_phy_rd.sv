@@ -70,7 +70,7 @@ module flash_phy_rd
   output logic req_o,
   input ack_i,  // request has been accepted
   input done_i, // actual data return
-  input [FullDataWidth-1:0] data_i,
+  input [FullDataWidth*2-1:0] data_i,
 
   // error status reporting
   // only single bit error is shown here as multi-bit errors are

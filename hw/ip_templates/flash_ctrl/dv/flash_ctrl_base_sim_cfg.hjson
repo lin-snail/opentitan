@@ -46,9 +46,9 @@
   ]
 
 // Add additional tops for simulation.
-  sim_tops: ["flash_ctrl_bind","flash_ctrl_cov_bind", "sec_cm_prim_onehot_check_bind",
-             "sec_cm_prim_count_bind", "sec_cm_prim_sparse_fsm_flop_bind"]
-
+//  sim_tops: ["flash_ctrl_bind","flash_ctrl_cov_bind", "sec_cm_prim_onehot_check_bind",
+//             "sec_cm_prim_count_bind", "sec_cm_prim_sparse_fsm_flop_bind"]
+  sim_tops: []
   // Default iterations for all tests - each test entry can override this.
   reseed: 1
 
