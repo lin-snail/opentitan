@@ -517,6 +517,7 @@ module flash_ctrl_ahb
   // This is because tlul_adapter_sram does not actually have a way of signaling
   // write errors, only read errors.
   // SEC_CM: PROG_TL_LC_GATE.FSM.SPARSE
+/* jeff remove 2025.12.8
   tlul_lc_gate u_prog_tl_gate (
     .clk_i,
     .rst_ni,
@@ -530,7 +531,7 @@ module flash_ctrl_ahb
     .lc_en_i(lc_ctrl_pkg::mubi4_to_lc_inv(flash_disable[ProgFifoIdx])),
     .err_o(tl_prog_gate_intg_err)
   );
-
+*/
   tlul_adapter_sram #(
     .SramAw(1),          //address unused
     .SramDw(BusWidth),
@@ -540,8 +541,8 @@ module flash_ctrl_ahb
   ) u_to_prog_fifo (
     .clk_i,
     .rst_ni,
-    .tl_i                       (prog_tl_h2d),
-    .tl_o                       (prog_tl_d2h),
+    .tl_i                       (prog_tl_h2d),//ahb_win_h2d[0]
+    .tl_o                       (prog_tl_d2h),//ahb_win_d2h[0]
     .en_ifetch_i                (prim_mubi_pkg::MuBi4False),
     .req_o                      (sw_wvalid),
     .req_type_o                 (),
