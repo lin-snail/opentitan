@@ -532,7 +532,7 @@ module flash_ctrl_ahb
     .err_o(tl_prog_gate_intg_err)
   );
 */
-  tlul_adapter_sram #(
+  ahb_adapter_sram #(
     .SramAw(1),          //address unused
     .SramDw(BusWidth),
     .ByteAccess(0),      //flash may not support byte access
@@ -541,8 +541,8 @@ module flash_ctrl_ahb
   ) u_to_prog_fifo (
     .clk_i,
     .rst_ni,
-    .tl_i                       (prog_tl_h2d),//ahb_win_h2d[0]
-    .tl_o                       (prog_tl_d2h),//ahb_win_d2h[0]
+    .ahb_i                      (ahb_win_h2d[0]),
+    .ahb_o                      (ahb_win_d2h[0]),
     .en_ifetch_i                (prim_mubi_pkg::MuBi4False),
     .req_o                      (sw_wvalid),
     .req_type_o                 (),

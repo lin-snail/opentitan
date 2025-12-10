@@ -27,6 +27,7 @@ filesets:
       - lowrisc:ip:jtag_pkg
     files:
       - rtl/flash_ctrl.sv
+      - rtl/ahb_adapter_sram.sv
       - rtl/flash_ctrl_ahb.sv
       - rtl/tlul_to_ahb_adapter.sv
       - rtl/flash_ctrl_erase.sv
