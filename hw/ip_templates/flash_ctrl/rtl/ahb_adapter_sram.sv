@@ -7,155 +7,84 @@
 /**
  * AHB adapter for SRAM-like devices
  *
- * - Converted from TL-UL to AHB protocol
- * - Supports AHB burst transfers
- * - At most one of EnableDataIntgGen / EnableDataIntgPt can be enabled
+ * - Intentionally omitted BaseAddr in case of multiple memory maps are used in a SoC,
+ *   it means that aliasing can happen if target device size in AHB crossbar is bigger
+ *   than SRAM size
  */
 module ahb_adapter_sram
-  import prim_mubi_pkg::mubi4_t;
   import flash_ahb_pkg::*;
+  import prim_mubi_pkg::mubi4_t;
 #(
   parameter int SramAw            = 12,
   parameter int SramDw            = 32, // Must be multiple of the AHB width
   parameter int Outstanding       = 1,  // Only one request is accepted
-  parameter int SramBusBankAW     = 12, // SRAM bus address width of the SRAM bank
-  parameter bit ByteAccess        = 1,  // 1: Enables sub-word write transactions
+  parameter int SramBusBankAW     = 12, // SRAM bus address width of the SRAM bank. Only used
+                                        // when DataXorAddr=1.
+  parameter bit ByteAccess        = 1,  // 1: Enables sub-word write transactions.
   parameter bit ErrOnWrite        = 0,  // 1: Writes not allowed, automatically error
   parameter bit ErrOnRead         = 0,  // 1: Reads not allowed, automatically error
-  parameter bit EnableRspIntgGen  = 0,  // 1: Generate response integrity
-  parameter bit EnableDataIntgGen = 0,  // 1: Generate response data integrity
-  parameter bit EnableDataIntgPt  = 0,  // 1: Passthrough command/response data integrity
+  parameter bit CmdIntgCheck      = 0,  // 1: Enable command integrity check (unused for AHB)
+  parameter bit EnableRspIntgGen  = 0,  // 1: Generate response integrity (unused for AHB)
+  parameter bit EnableDataIntgGen = 0,  // 1: Generate response data integrity (unused for AHB)
+  parameter bit EnableDataIntgPt  = 0,  // 1: Passthrough command/response data integrity (unused for AHB)
   parameter bit SecFifoPtr        = 0,  // 1: Duplicated fifo pointers
-  parameter bit EnableReadback    = 0,  // 1: Readback and check written/read data
+  parameter bit EnableReadback    = 0,  // 1: Readback and check written/read data.
   parameter bit DataXorAddr       = 0,  // 1: XOR data and address for address protection
-  localparam int AhbDw            = 32,  // AHB data width
-  localparam int WidthMult        = SramDw / AhbDw,
-  localparam int IntgWidth        = 7 * WidthMult,  // Integrity width per word
-  localparam int DataOutW         = EnableDataIntgPt ? SramDw + IntgWidth : SramDw
+  localparam int WidthMult        = SramDw / AHB_DW,
+  localparam int DataOutW         = SramDw
 ) (
   input   clk_i,
   input   rst_ni,
 
-  // AHB Slave interface - using struct from flash_ahb_pkg
-  input  ahb_h2d_t ahb_i,
-  output ahb_d2h_t ahb_o,
+  // AHB interface
+  input   ahb_h2d_t           ahb_i,
+  output  ahb_d2h_t           ahb_o,
 
   // control interface
   input   mubi4_t en_ifetch_i,
 
   // SRAM interface
-  output logic                req_o,
-  output mubi4_t              req_type_o,
-  input                       gnt_i,
-  output logic                we_o,
-  output logic [SramAw-1:0]   addr_o,
-  output logic [DataOutW-1:0] wdata_o,
-  output logic [DataOutW-1:0] wmask_o,
-  output logic                intg_error_o,
-  input        [DataOutW-1:0] rdata_i,
-  input                       rvalid_i,
-  input        [1:0]          rerror_i,
-  output logic                compound_txn_in_progress_o,
-  input  mubi4_t              readback_en_i,
-  output logic                readback_error_o,
-  input  logic                wr_collision_i,
-  input  logic                write_pending_i
+  output logic                 req_o,
+  output mubi4_t               req_type_o,
+  input                        gnt_i,
+  output logic                 we_o,
+  output logic [SramAw-1:0]    addr_o,
+  output logic [DataOutW-1:0]  wdata_o,
+  output logic [DataOutW-1:0]  wmask_o,
+  output logic                 intg_error_o,
+  output logic [AHB_RSVD_WIDTH-1:0] user_rsvd_o,
+  input        [DataOutW-1:0]  rdata_i,
+  input                        rvalid_i,
+  input        [1:0]           rerror_i, // 2 bit error [1]: Uncorrectable, [0]: Correctable
+  output logic                 compound_txn_in_progress_o,
+  input  mubi4_t               readback_en_i,
+  output logic                 readback_error_o,
+  input  logic                 wr_collision_i,
+  input  logic                 write_pending_i
 );
 
-  // AHB transfer type encoding
-  localparam logic [1:0] AHB_TRANS_IDLE   = 2'b00;
-  localparam logic [1:0] AHB_TRANS_BUSY   = 2'b01;
-  localparam logic [1:0] AHB_TRANS_NONSEQ = 2'b10;
-  localparam logic [1:0] AHB_TRANS_SEQ    = 2'b11;
-
-  // AHB response encoding
-  localparam logic AHB_RESP_OKAY  = 1'b0;
-  localparam logic AHB_RESP_ERROR = 1'b1;
-
   localparam int SramByte = SramDw/8;
-  localparam int DataBitWidth = $clog2(SramByte);
-  localparam int WoffsetWidth = (SramByte == AhbDw/8) ? 1 :
-                                DataBitWidth - $clog2(AhbDw/8);
+  localparam int DataBitWidth = prim_util_pkg::vbits(SramByte);
+  localparam int WoffsetWidth = (SramByte == AHB_DBW) ? 1 :
+                                DataBitWidth - prim_util_pkg::vbits(AHB_DBW);
 
-  // Extract AHB signals from input struct
-  logic                  ahb_hsel;
-  logic [SramAw+1:0]     ahb_haddr;
-  logic                  ahb_hwrite;
-  logic [2:0]            ahb_hsize;
-  logic [2:0]            ahb_hburst;
-  logic [3:0]            ahb_hprot;
-  logic [1:0]            ahb_htrans;
-  logic                  ahb_hmastlock;
-  logic [AhbDw-1:0]      ahb_hwdata;
-  logic                  ahb_hready;
-
-  assign ahb_hsel      = ahb_i.hsel;
-  assign ahb_haddr     = ahb_i.haddr[SramAw+1:0];
-  assign ahb_hwrite    = ahb_i.hwrite;
-  assign ahb_hsize     = ahb_i.hsize;
-  assign ahb_hburst    = ahb_i.hburst;
-  assign ahb_hprot     = ahb_i.hprot;
-  assign ahb_htrans    = ahb_i.htrans;
-  assign ahb_hmastlock = ahb_i.hmastlock;
-  assign ahb_hwdata    = ahb_i.hwdata;
-  assign ahb_hready    = ahb_i.hready;
-
-  // Internal signals
-  logic error_det;
-  logic error_internal;
+  logic error_det; // Internal protocol error checker
+  logic error_internal; // Internal protocol error checker
   logic wr_attr_error;
-  logic instr_error;
   logic wr_vld_error;
   logic rd_vld_error;
   logic rsp_fifo_error;
   logic sramreqfifo_error;
   logic reqfifo_error;
-  logic intg_error;
   logic readback_error;
   logic sram_byte_readback_error;
 
-  // AHB control signals
-  logic ahb_trans_valid;
-  logic ahb_addr_phase;
-  logic ahb_data_phase;
-  logic ahb_write_req;
-  logic ahb_read_req;
-  
-  // Registered AHB signals for data phase
-  logic                  hwrite_q;
-  logic [2:0]            hsize_q;
-  logic [SramAw+1:0]     haddr_q;
-  logic                  hsel_q;
-  logic [1:0]            htrans_q;
-  logic [3:0]            hprot_q;
-  
-  // AHB transaction detection
-  assign ahb_trans_valid = ahb_hsel && ahb_hready && 
-                           (ahb_htrans == AHB_TRANS_NONSEQ || ahb_htrans == AHB_TRANS_SEQ);
-  assign ahb_addr_phase = ahb_trans_valid;
-  
-  // Register address phase signals for data phase
-  always_ff @(posedge clk_i or negedge rst_ni) begin
-    if (!rst_ni) begin
-      hwrite_q <= 1'b0;
-      hsize_q  <= 3'b0;
-      haddr_q  <= '0;
-      hsel_q   <= 1'b0;
-      htrans_q <= AHB_TRANS_IDLE;
-      hprot_q  <= 4'b0;
-    end else if (ahb_hready) begin
-      hwrite_q <= ahb_hwrite;
-      hsize_q  <= ahb_hsize;
-      haddr_q  <= ahb_haddr;
-      hsel_q   <= ahb_hsel;
-      htrans_q <= ahb_htrans;
-      hprot_q  <= ahb_hprot;
-    end
-  end
-
-  assign ahb_data_phase = hsel_q && (htrans_q == AHB_TRANS_NONSEQ || htrans_q == AHB_TRANS_SEQ);
-  assign ahb_write_req = ahb_data_phase && hwrite_q;
-  assign ahb_read_req = ahb_addr_phase && !ahb_hwrite;
+  // Unused signals for AHB (integrity not used)
+  logic unused_en_ifetch;
+  assign unused_en_ifetch = ^en_ifetch_i;
+  assign intg_error_o = 1'b0;
+  assign req_type_o = prim_mubi_pkg::MuBi4False;
+  assign user_rsvd_o = '0;
 
   // readback check
   logic readback_error_q;
@@ -180,223 +109,310 @@ module ahb_adapter_sram
   // or other downstream effects
   assign readback_error_o = readback_error | readback_error_q;
 
-  // Integrity error handling
-  logic intg_error_q;
-  always_ff @(posedge clk_i or negedge rst_ni) begin
-    if (!rst_ni) begin
-      intg_error_q <= '0;
-    end else if (intg_error || rsp_fifo_error || sramreqfifo_error || reqfifo_error) begin
-      intg_error_q <= 1'b1;
-    end
-  end
+  // Bypass - connect signals directly
+  assign error_internal = error_det;
+  assign sram_byte_readback_error = 1'b0;
+  assign compound_txn_in_progress_o = 1'b0;
 
-  assign intg_error_o = intg_error | rsp_fifo_error | sramreqfifo_error |
-      reqfifo_error | intg_error_q;
+  // Mark unused inputs
+  logic unused_sram_byte_inputs;
+  assign unused_sram_byte_inputs = ^{readback_en_i, wr_collision_i, write_pending_i};
 
-  // Error checking
-  assign wr_attr_error = 1'b0; // AHB supports all transfer sizes
-  
-  // Instruction fetch check using HPROT
-  assign instr_error = (hprot_q[0] && !en_ifetch_i); // HPROT[0] indicates instruction fetch
-  
+  // Determine if this is a valid AHB transaction
+  logic ahb_valid;
+  assign ahb_valid = ahb_i.hsel && (ahb_i.htrans == AHB_TRANS_NONSEQ || ahb_i.htrans == AHB_TRANS_SEQ);
+
+  // wr_attr_error is true if this is a write with an unsupported request size or mask.
+  // This is only possible if ByteAccess is not allowed.
+  assign wr_attr_error = (ByteAccess == 0) && ahb_i.hwrite && (ahb_i.hsize != 3'h2);
+
   if (ErrOnWrite == 1) begin : gen_no_writes
-    assign wr_vld_error = ahb_write_req;
+    assign wr_vld_error = ahb_i.hwrite;
   end else begin : gen_writes_allowed
     assign wr_vld_error = 1'b0;
   end
 
   if (ErrOnRead == 1) begin: gen_no_reads
-    assign rd_vld_error = ahb_read_req;
+    assign rd_vld_error = ~ahb_i.hwrite;
   end else begin : gen_reads_allowed
     assign rd_vld_error = 1'b0;
   end
 
-  assign error_det = wr_attr_error | wr_vld_error | rd_vld_error | instr_error | intg_error;
-  assign error_internal = error_det;
-
-  // from sram_byte to adapter logic
-  tl_h2d_t tl_i_int;
-  // from adapter logic to sram_byte
-  tl_d2h_t tl_o_int;
-  // from sram_byte to rsp_gen
-  tl_d2h_t tl_out;
-
-  // not all parts of tl_i_int are used
-  logic unused_tl_i_int;
-  assign unused_tl_i_int = ^tl_i_int;
-
-  tlul_rsp_intg_gen #(
-    .EnableRspIntgGen(EnableRspIntgGen),
-    .EnableDataIntgGen(EnableDataIntgGen)
-  ) u_rsp_gen (
-    .tl_i(tl_out),
-    .tl_o
-  );
-
-  // byte handling for integrity
-  tlul_sram_byte #(
-    .EnableIntg(ByteAccess & EnableDataIntgPt & !ErrOnWrite),
-    .Outstanding(Outstanding),
-    .EnableReadback(EnableReadback)
-  ) u_sram_byte (
-    .clk_i,
-    .rst_ni,
-    .tl_i,
-    .tl_o(tl_out),
-    .tl_sram_o(tl_i_int),
-    .tl_sram_i(tl_o_int),
-    .error_i(error_det),
-    .error_o(error_internal),
-    .alert_o(sram_byte_readback_error),
-    .compound_txn_in_progress_o,
-    .readback_en_i,
-    .wr_collision_i,
-    .write_pending_i
-  );
-
-  // Type definitions remain the same
-  typedef struct packed {
-    logic [AhbDw/8-1:0]      mask;
-    logic [WoffsetWidth-1:0] woffset;
-  } sram_req_t;
+  // error return is transactional
+  assign error_det = wr_attr_error | wr_vld_error | rd_vld_error;
 
   typedef struct packed {
-    logic [SramBusBankAW-1:0] addr;
-  } sram_req_addr_t;
-
-  typedef enum logic [1:0] {
-    OpWrite,
-    OpRead,
-    OpUnknown
-  } req_op_e;
+    logic [AHB_DBW-1:0]      mask ; // Byte mask within the AHB word
+    logic [WoffsetWidth-1:0] woffset ; // Offset of the AHB word within the SRAM word
+  } sram_req_t ;
 
   typedef struct packed {
-    req_op_e               op;
-    logic                  error;
-    mubi4_t               instr_type;
-    logic [2:0]           size;
-    logic [7:0]           source;
-  } req_t;
+    logic [SramBusBankAW-1:0] addr; // Address of the request going to the memory.
+  } sram_req_addr_t ;
 
   typedef struct packed {
-    logic [AhbDw-1:0]     data;
-    logic [IntgWidth-1:0] data_intg;
-    logic                 error;
-  } rsp_t;
+    logic                    is_read ;
+    logic                    error ;
+    logic [2:0]              size ;
+  } req_t ;
 
-  localparam int SramReqFifoWidth = $bits(sram_req_t);
-  localparam int ReqFifoWidth = $bits(req_t);
-  localparam int RspFifoWidth = $bits(rsp_t);
+  typedef struct packed {
+    logic [AHB_DW-1:0] data ;
+    logic              error ;
+  } rsp_t ;
 
-  // FIFO signals remain similar
+  localparam int SramReqWidth = $bits(sram_req_t);
+  localparam int SramReqFifoWidth = SramReqWidth + (DataXorAddr ? SramBusBankAW : 0);
+  localparam int ReqFifoWidth = $bits(req_t) ;
+  localparam int RspFifoWidth = $bits(rsp_t) ;
+
+  // FIFO signal in case OutStand is greater than 1
   logic reqfifo_wvalid, reqfifo_wready;
   logic reqfifo_rvalid, reqfifo_rready;
-  req_t reqfifo_wdata, reqfifo_rdata;
+  req_t reqfifo_wdata,  reqfifo_rdata;
 
   logic sramreqfifo_wvalid, sramreqfifo_wready;
   logic sramreqfifo_rready;
-  sram_req_t sramreqfifo_wdata, sramreqfifo_rdata;
 
-  logic sramreqaddrfifo_wready;
-  logic [SramBusBankAW-1:0] sramreqaddrfifo_wdata, sramreqaddrfifo_rdata;
+  sram_req_t                   sram_req_wdata, sram_req_rdata;
+  logic [SramBusBankAW-1:0]    sram_addr_wdata, sram_addr_rdata;
+  logic [SramReqFifoWidth-1:0] sramreqfifo_wdata, sramreqfifo_rdata;
+
+  if (DataXorAddr) begin : gen_combine_with_addr
+    assign sramreqfifo_wdata = {sram_addr_wdata, sram_req_wdata};
+    assign {sram_addr_rdata, sram_req_rdata} = sramreqfifo_rdata;
+  end else begin : gen_combine_without_addr
+    assign sramreqfifo_wdata = sram_req_wdata;
+    assign sram_addr_rdata = '0;
+    assign sram_req_rdata = sramreqfifo_rdata;
+  end
 
   logic rspfifo_wvalid, rspfifo_wready;
   logic rspfifo_rvalid, rspfifo_rready;
-  rsp_t rspfifo_wdata, rspfifo_rdata;
+  rsp_t rspfifo_wdata,  rspfifo_rdata;
 
-  // AHB ready and response generation
-  logic ahb_ready_next;
-  logic ahb_resp_next;
-  logic [AhbDw-1:0] ahb_rdata_next;
-  
-  // Generate AHB ready signal
-  always_comb begin
-    if (ahb_addr_phase && !ahb_hwrite) begin
-      // Read transaction - ready depends on SRAM grant and FIFO availability
-      ahb_ready_next = gnt_i & reqfifo_wready & sramreqfifo_wready & sramreqaddrfifo_wready;
-    end else if (ahb_write_req) begin
-      // Write transaction in data phase
-      ahb_ready_next = gnt_i & reqfifo_wready;
-    end else if (rspfifo_rvalid && reqfifo_rvalid) begin
-      // Response ready
-      ahb_ready_next = 1'b1;
-    end else begin
-      ahb_ready_next = 1'b1; // Default ready
-    end
-  end
+  // AHB address phase register (AHB has pipelined address/data phases)
+  logic                  addr_phase_valid_q;
+  logic                  addr_phase_write_q;
+  logic [AHB_AW-1:0]     addr_phase_addr_q;
+  logic [2:0]            addr_phase_size_q;
+  logic [AHB_DBW-1:0]    addr_phase_mask_q;
+  logic                  addr_phase_error_q;
 
-  // AHB output struct assignment
-  assign ahb_o.hreadyout = ahb_ready_next;
-  assign ahb_o.hresp     = (reqfifo_rvalid && reqfifo_rdata.error) ? AHB_RESP_ERROR : AHB_RESP_OKAY;
-
-  // Generate read data
-  always_comb begin
-    if (rspfifo_rvalid && reqfifo_rvalid && (reqfifo_rdata.op == OpRead)) begin
-      ahb_o.hrdata = rspfifo_rdata.data;
-    end else begin
-      ahb_o.hrdata = '0;
-    end
-  end
-
-  // SRAM interface
-  assign req_o = (ahb_read_req || ahb_write_req) && !error_internal && reqfifo_wready;
-  assign req_type_o = hprot_q[0] ? mubi4_t'(4'b0110) : mubi4_t'(4'b1001); // Instruction vs Data
-  assign we_o = ahb_write_req;
-  assign addr_o = ahb_write_req ? haddr_q[DataBitWidth+:SramAw] : ahb_haddr[DataBitWidth+:SramAw];
-
-  // Generate write mask based on HSIZE
-  logic [AhbDw/8-1:0] byte_mask;
+  // Generate byte mask from hsize
+  logic [AHB_DBW-1:0] byte_mask;
   always_comb begin
     byte_mask = '0;
-    case (hsize_q)
-      3'b000: byte_mask = 4'b0001 << haddr_q[1:0];      // Byte
-      3'b001: byte_mask = 4'b0011 << {haddr_q[1], 1'b0}; // Halfword
-      3'b010: byte_mask = 4'b1111;                       // Word
-      default: byte_mask = 4'b1111;
+    case (ahb_i.hsize)
+      3'h0: byte_mask = AHB_DBW'(1'b1) << ahb_i.haddr[1:0];           // Byte
+      3'h1: byte_mask = AHB_DBW'(2'b11) << {ahb_i.haddr[1], 1'b0};    // Halfword
+      3'h2: byte_mask = {AHB_DBW{1'b1}};                               // Word
+      default: byte_mask = {AHB_DBW{1'b1}};
     endcase
   end
 
-  // Woffset calculation for wide SRAM support
+  // Capture address phase information
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      addr_phase_valid_q <= 1'b0;
+      addr_phase_write_q <= 1'b0;
+      addr_phase_addr_q  <= '0;
+      addr_phase_size_q  <= '0;
+      addr_phase_mask_q  <= '0;
+      addr_phase_error_q <= 1'b0;
+    end else if (ahb_o.hreadyout) begin
+      addr_phase_valid_q <= ahb_valid;
+      addr_phase_write_q <= ahb_i.hwrite;
+      addr_phase_addr_q  <= ahb_i.haddr;
+      addr_phase_size_q  <= ahb_i.hsize;
+      addr_phase_mask_q  <= byte_mask;
+      addr_phase_error_q <= error_det;
+    end
+  end
+
+  logic a_ack, d_ack, sram_ack;
+  assign a_ack    = addr_phase_valid_q & ahb_o.hreadyout;
+  assign d_ack    = ahb_o.hreadyout & reqfifo_rvalid;
+  assign sram_ack = req_o & gnt_i;
+
+  // Valid handling
+  logic d_valid, d_error;
+  always_comb begin
+    d_valid = 1'b0;
+
+    if (reqfifo_rvalid) begin
+      if (reqfifo_rdata.error) begin
+        // Return error response. Assume no request went out to SRAM
+        d_valid = 1'b1;
+      end else if (reqfifo_rdata.is_read) begin
+        d_valid = rspfifo_rvalid;
+      end else begin
+        // Write without error
+        d_valid = 1'b1;
+      end
+    end else begin
+      d_valid = 1'b0;
+    end
+  end
+
+  always_comb begin
+    d_error = 1'b0;
+
+    if (reqfifo_rvalid) begin
+      if (reqfifo_rdata.is_read) begin
+        d_error = rspfifo_rdata.error | reqfifo_rdata.error;
+      end else begin
+        d_error = reqfifo_rdata.error;
+      end
+    end else begin
+      d_error = 1'b0;
+    end
+  end
+
+  logic vld_rd_rsp;
+  assign vld_rd_rsp = d_valid & rspfifo_rvalid & reqfifo_rdata.is_read;
+
+  logic [AHB_DW-1:0] d_data;
+  assign d_data = (vld_rd_rsp & ~d_error) ? rspfifo_rdata.data : '0;
+
+  // When an error is seen on an incoming transaction it gets an immediate response without
+  // performing an SRAM request.
+  logic missed_err_gnt_d, missed_err_gnt_q;
+
+  // Track whether we've seen an incoming transaction with an error that didn't get a ready
+  assign missed_err_gnt_d = error_internal & addr_phase_valid_q & ~ahb_o.hreadyout;
+
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      missed_err_gnt_q <= 1'b0;
+    end else begin
+      missed_err_gnt_q <= missed_err_gnt_d;
+    end
+  end
+
+  // AHB output
+  assign ahb_o = '{
+      hrdata    : d_data,
+      hreadyout : (gnt_i | missed_err_gnt_q | ~addr_phase_valid_q) & reqfifo_wready & sramreqfifo_wready,
+      hresp     : (d_valid && d_error) ? AHB_RESP_ERROR : AHB_RESP_OKAY
+  };
+
+  // Output to SRAM:
+  //    Generate request only when no internal error occurs.
+  assign req_o  = addr_phase_valid_q & reqfifo_wready & ~addr_phase_error_q;
+  assign we_o   = addr_phase_valid_q & addr_phase_write_q;
+  assign addr_o = (addr_phase_valid_q) ? addr_phase_addr_q[DataBitWidth+:SramAw] : '0;
+
+  // Support SRAMs wider than the AHB word width by mapping the parts of the
+  // AHB address which are more fine-granular than the SRAM width to the
+  // SRAM write mask.
   logic [WoffsetWidth-1:0] woffset;
-  if (AhbDw != SramDw) begin : gen_wordwidthadapt
-    assign woffset = ahb_write_req ? haddr_q[DataBitWidth-1:$clog2(AhbDw/8)] : 
-                                     ahb_haddr[DataBitWidth-1:$clog2(AhbDw/8)];
+  if (AHB_DW != SramDw) begin : gen_wordwidthadapt
+    assign woffset = addr_phase_addr_q[DataBitWidth-1:prim_util_pkg::vbits(AHB_DBW)];
   end else begin : gen_no_wordwidthadapt
     assign woffset = '0;
   end
 
-  // The size of the data/wmask depends on whether passthrough integrity is enabled.
-  // If passthrough integrity is enabled, the data is concatenated with the integrity passed through
-  // the user bits.  Otherwise, it is the data only.
-  localparam int DataWidth = EnableDataIntgPt ? AhbDw + IntgWidth : AhbDw;
+  localparam int DataWidth = AHB_DW;
 
+  // Final combined wmask / wdata
   logic [WidthMult-1:0][DataWidth-1:0] wmask_combined;
   logic [WidthMult-1:0][DataWidth-1:0] wdata_combined;
-  logic [WidthMult-1:0][AhbDw-1:0] wmask_int;
-  logic [WidthMult-1:0][AhbDw-1:0] wdata_int;
-  logic [WidthMult-1:0][IntgWidth-1:0] wmask_intg;
-  logic [WidthMult-1:0][IntgWidth-1:0] wdata_intg;
+
+  // Original AHB portion
+  logic [WidthMult-1:0][AHB_DW-1:0] wmask_int;
+  logic [WidthMult-1:0][AHB_DW-1:0] wdata_int;
 
   always_comb begin
     wmask_int = '0;
     wdata_int = '0;
-    
-    if (ahb_write_req) begin
-      for (int i = 0; i < AhbDw/8; i++) begin
-        wmask_int[woffset][8*i +: 8] = {8{byte_mask[i]}};
-        wdata_int[woffset][8*i +: 8] = byte_mask[i] ? ahb_hwdata[8*i+:8] : '0;
+
+    if (addr_phase_valid_q) begin
+      for (int i = 0 ; i < AHB_DW/8 ; i++) begin
+        wmask_int[woffset][8*i +: 8] = {8{addr_phase_mask_q[i]}};
+        wdata_int[woffset][8*i +: 8] = (addr_phase_mask_q[i] && we_o) ? ahb_i.hwdata[8*i+:8] : '0;
       end
     end
   end
 
+  for (genvar i = 0; i < WidthMult; i++) begin : gen_write_output
+    assign wmask_combined[i] = wmask_int[i];
+    assign wdata_combined[i] = wdata_int[i];
+  end
+
+  assign wmask_o = wmask_combined;
+  assign wdata_o = wdata_combined;
+
+  assign reqfifo_wvalid = a_ack ; // Push to FIFO only when granted
+  assign reqfifo_wdata  = '{
+    is_read: ~addr_phase_write_q,
+    error:   addr_phase_error_q,
+    size:    addr_phase_size_q
+  }; // Store the request only. Doesn't have to store data
+  assign reqfifo_rready = d_ack ;
+
+  // push together with ReqFIFO, pop upon returning read
+  assign sram_req_wdata = '{
+    mask    : addr_phase_mask_q,
+    woffset : woffset
+  };
+  assign sramreqfifo_wvalid = sram_ack & ~we_o;
+  assign sramreqfifo_rready = rspfifo_wvalid;
+
+  assign rspfifo_wvalid = rvalid_i & reqfifo_rvalid;
+
+  assign sram_addr_wdata = addr_phase_addr_q[DataBitWidth+:SramBusBankAW];
+
+  // Make sure only requested bytes are forwarded
+  logic [WidthMult-1:0][DataWidth-1:0] rdata_reshaped;
+  logic [DataWidth-1:0] rdata_tlword;
+
+  // This just changes the array format so that the correct word can be selected by indexing.
+  assign rdata_reshaped = rdata_i;
+
+  logic [DataWidth-1:0] rmask;
   always_comb begin
-    wmask_intg = '0;
-    wdata_intg = '0';
-    
-    if (ahb_write_req && EnableDataIntgPt) begin
-      wmask_intg[woffset] = {IntgWidth{1'b1}};
-      // Generate integrity based on data
-      wdata_intg[woffset] = '0; // Simplified - actual integrity generation needed
+    rmask = '0;
+    for (int i = 0 ; i < AHB_DW/8 ; i++) begin
+      rmask[8*i +: 8] = {8{sram_req_rdata.mask[i]}};
+    end
+  end
+  // Select correct word and mask it.
+  assign rdata_tlword = rdata_reshaped[sram_req_rdata.woffset] & rmask;
+
+  assign rspfifo_wdata  = '{
+    data  : rdata_tlword[AHB_DW-1:0],
+    error : rerror_i[1] // Only care for Uncorrectable error
+  };
+  assign rspfifo_rready = reqfifo_rdata.is_read & ~reqfifo_rdata.error & reqfifo_rready;
+
+  // This module only cares about uncorrectable errors.
+  logic unused_rerror;
+  assign unused_rerror = rerror_i[0];
+
+  // FIFO instance: REQ, RSP
+
+  prim_fifo_sync #(
+    .Width       (ReqFifoWidth),
+    .Pass        (1'b0),
+    .Depth       (Outstanding),
+    .NeverClears (1'b1),
+    .Secure      (SecFifoPtr)
+  ) u_reqfifo (
+    .clk_i,
+    .rst_ni,
+    .clr_i   (1'b0),
+    .wvalid_i(reqfifo_wvalid),
+    .wready_o(reqfifo_wready),
+    .wdata_i (reqfifo_wdata),
+    .rvalid_o(reqfifo_rvalid),
+    .rready_i(reqfifo_rready),
+    .rdata_o (reqfifo_rdata),
+    .full_o  (),
+    .depth_o ()
+    if (tl_i.a_valid) begin
+      wmask_intg[woffset] = {DataIntgWidth{1'b1}};
+      wdata_intg[woffset] = tl_i.a_user.data_intg;
     end
   end
 
@@ -415,30 +431,27 @@ module ahb_adapter_sram
   assign wmask_o = wmask_combined;
   assign wdata_o = wdata_combined;
 
-  // FIFO control
-  logic sram_ack;
-  assign sram_ack = req_o & gnt_i;
-  
-  assign reqfifo_wvalid = sram_ack;
-  assign reqfifo_wdata = '{
-    op: we_o ? OpWrite : OpRead,
-    error: error_internal,
-    instr_type: req_type_o,
-    size: ahb_write_req ? hsize_q : ahb_hsize,
-    source: 8'h00  // No source ID in AHB
-  };
-  assign reqfifo_rready = rspfifo_rvalid && ahb_hreadyout_o;
+  assign reqfifo_wvalid = a_ack ; // Push to FIFO only when granted
+  assign reqfifo_wdata  = '{
+    is_read: tl_i.a_opcode == Get,
+    error:  error_internal,
+    instr_type: tl_i.a_user.instr_type,
+    size:   tl_i.a_size,
+    source: tl_i.a_source
+  }; // Store the request only. Doesn't have to store data
+  assign reqfifo_rready = d_ack ;
 
-  assign sramreqfifo_wdata = '{
-    mask: ahb_write_req ? byte_mask : '1,
-    woffset: woffset
+  // push together with ReqFIFO, pop upon returning read
+  assign sram_req_wdata = '{
+    mask    : tl_i.a_mask,
+    woffset : woffset
   };
   assign sramreqfifo_wvalid = sram_ack & ~we_o;
   assign sramreqfifo_rready = rspfifo_wvalid;
 
   assign rspfifo_wvalid = rvalid_i & reqfifo_rvalid;
-  assign sramreqaddrfifo_wdata = ahb_write_req ? haddr_q[DataBitWidth+:SramBusBankAW] :
-                                                  ahb_haddr[DataBitWidth+:SramBusBankAW];
+
+  assign sram_addr_wdata = tl_i.a_address[DataBitWidth+:SramBusBankAW];
 
   // Make sure only requested bytes are forwarded
   logic [WidthMult-1:0][DataWidth-1:0] rdata_reshaped;
@@ -449,16 +462,27 @@ module ahb_adapter_sram
 
   if (EnableDataIntgPt) begin : gen_no_rmask
     always_comb begin
-      rdata_tlword = {IntgWidth'(0), AhbDw'(0)};
-      if (|sramreqfifo_rdata.mask) begin
+      // If the read mask is set to zero, all read data is zeroed out by the mask.
+      // We have to set the ECC bits accordingly since we are using an inverted Hsiao code.
+      rdata_tlword = prim_secded_pkg::SecdedInv3932ZeroWord;
+      // Otherwise, if at least one mask bit is nonzero, we are passing through the integrity.
+      // In that case we need to feed back the entire word since otherwise the integrity
+      // will not calculate correctly.
+      if (|sram_req_rdata.mask) begin
+        // Select correct word.
         if (DataXorAddr) begin : gen_data_xor_addr
+          // When DataXorAddr is enabled, on a read, the address is XORed with the data fetched from
+          // the memory in the underlying memory controller (e.g., flash controller). At this point,
+          // the address is again removed. If the address in the read transaction has been modified,
+          // e.g., due to a fault, rdata now contains faulty data, which is detected by the
+          // integrity mechanism.
           rdata_tlword = {
-              rdata_reshaped[sramreqfifo_rdata.woffset][DataWidth-1:AhbDw],
-              rdata_reshaped[sramreqfifo_rdata.woffset][AhbDw-1:0] ^
-                  {{(AhbDw-SramBusBankAW){1'b0}}, sramreqaddrfifo_rdata}
+              rdata_reshaped[sram_req_rdata.woffset][DataWidth-1:top_pkg::TL_DW],
+              rdata_reshaped[sram_req_rdata.woffset][top_pkg::TL_DW-1:0] ^
+                  {{(top_pkg::TL_DW-SramBusBankAW){1'b0}}, sram_addr_rdata}
           };
         end else begin: gen_no_data_xor_addr
-          rdata_tlword = rdata_reshaped[sramreqfifo_rdata.woffset];
+          rdata_tlword = rdata_reshaped[sram_req_rdata.woffset];
         end
       end
     end
@@ -466,21 +490,22 @@ module ahb_adapter_sram
     logic [DataWidth-1:0] rmask;
     always_comb begin
       rmask = '0;
-      for (int i = 0; i < AhbDw/8; i++) begin
-        rmask[8*i +: 8] = {8{sramreqfifo_rdata.mask[i]}};
+      for (int i = 0 ; i < top_pkg::TL_DW/8 ; i++) begin
+        rmask[8*i +: 8] = {8{sram_req_rdata.mask[i]}};
       end
     end
-    assign rdata_tlword = rdata_reshaped[sramreqfifo_rdata.woffset] & rmask;
+    // Select correct word and mask it.
+    assign rdata_tlword = rdata_reshaped[sram_req_rdata.woffset] & rmask;
   end
 
-  assign rspfifo_wdata = '{
-    data: rdata_tlword[AhbDw-1:0],
-    data_intg: EnableDataIntgPt ? rdata_tlword[DataWidth-1 -: IntgWidth] : '0,
-    error: rerror_i[1]
+  assign rspfifo_wdata  = '{
+    data      : rdata_tlword[top_pkg::TL_DW-1:0],
+    data_intg : EnableDataIntgPt ? rdata_tlword[DataWidth-1 -: DataIntgWidth] : '0,
+    error     : rerror_i[1] // Only care for Uncorrectable error
   };
-  assign rspfifo_rready = (reqfifo_rdata.op == OpRead & ~reqfifo_rdata.error) ? 
-                          reqfifo_rready : 1'b0;
+  assign rspfifo_rready = reqfifo_rdata.is_read & ~reqfifo_rdata.error & reqfifo_rready;
 
+  // This module only cares about uncorrectable errors.
   logic unused_rerror;
   assign unused_rerror = rerror_i[0];
 
@@ -493,12 +518,13 @@ module ahb_adapter_sram
   //    interleaved. So, to make it in-order (even TL-UL allows out-of-order
   //    responses), storing the request is necessary. And if the read entry
   //    is write op, it is safe to return the response right away. If it is
-  //    read reqeust, then D response is waiting until read data arrives.
+  //    read request, then D response is waiting until read data arrives.
   prim_fifo_sync #(
-    .Width   (ReqFifoWidth),
-    .Pass    (1'b0),
-    .Depth   (Outstanding),
-    .Secure  (SecFifoPtr)
+    .Width       (ReqFifoWidth),
+    .Pass        (1'b0),
+    .Depth       (Outstanding),
+    .NeverClears (1'b1),
+    .Secure      (SecFifoPtr)
   ) u_reqfifo (
     .clk_i,
     .rst_ni,
@@ -514,11 +540,17 @@ module ahb_adapter_sram
     .err_o   (reqfifo_error)
   );
 
+  // sramreqfifo:
+  //    While the ReqFIFO holds the request until it is sent back via TL-UL, the
+  //    sramreqfifo only needs to hold the mask and word offset until the read
+  //    data returns from memory.
   prim_fifo_sync #(
-    .Width   (SramReqFifoWidth),
-    .Pass    (1'b0),
-    .Depth   (Outstanding),
-    .Secure  (SecFifoPtr)
+    .Width             (SramReqFifoWidth),
+    .Pass              (1'b0),
+    .Depth             (Outstanding),
+    .NeverClears       (1'b1),
+    .Secure            (SecFifoPtr),
+    .OutputZeroIfEmpty (1)
   ) u_sramreqfifo (
     .clk_i,
     .rst_ni,
@@ -534,38 +566,25 @@ module ahb_adapter_sram
     .err_o   (sramreqfifo_error)
   );
 
-  if (DataXorAddr) begin : gen_data_xor_addr_fifo
-    prim_fifo_sync #(
-      .Width              (SramBusBankAW),
-      .Pass               (1'b0),
-      .Depth              (Outstanding),
-      .OutputZeroIfEmpty  (1)
-    ) u_sramreqaddrfifo (
-      .clk_i,
-      .rst_ni,
-      .clr_i   (1'b0),
-      .wvalid_i(sramreqfifo_wvalid),
-      .wready_o(sramreqaddrfifo_wready),
-      .wdata_i (sramreqaddrfifo_wdata),
-      .rvalid_o(),
-      .rready_i(sramreqfifo_rready),
-      .rdata_o (sramreqaddrfifo_rdata),
-      .full_o  (),
-      .depth_o (),
-      .err_o   ()
-    );
-  end else begin : gen_no_data_xor_addr_fifo
-    assign sramreqaddrfifo_wready = 1'b1;
-    assign sramreqaddrfifo_rdata = '0;
-    logic unused_sramreqaddrfifo;
-    assign unused_sramreqaddrfifo = ^{sramreqaddrfifo_wdata, sramreqaddrfifo_rdata};
+  if (!DataXorAddr) begin : gen_no_data_xor_addr_fifo
+    // If u_sramreqfifo doesn't contain any address data, nothing will be reading sram_addr_wdata or
+    // sram_addr_rdata. Tie them off with an unused signal.
+    logic unused_sram_addresses;
+    assign unused_sram_addresses = ^{sram_addr_wdata, sram_addr_rdata};
   end
 
+  // Rationale having #Outstanding depth in response FIFO.
+  //    In normal case, if the host or the crossbar accepts the response data,
+  //    response FIFO isn't needed. But if in any case it has a chance to be
+  //    back pressured, the response FIFO should store the returned data not to
+  //    lose the data from the SRAM interface. Remember, SRAM interface doesn't
+  //    have back-pressure signal such as read_ready.
   prim_fifo_sync #(
-    .Width   (RspFifoWidth),
-    .Pass    (1'b1),
-    .Depth   (Outstanding),
-    .Secure  (SecFifoPtr)
+    .Width       (RspFifoWidth),
+    .Pass        (1'b1),
+    .Depth       (Outstanding),
+    .NeverClears (1'b1),
+    .Secure      (SecFifoPtr)
   ) u_rspfifo (
     .clk_i,
     .rst_ni,
@@ -581,21 +600,40 @@ module ahb_adapter_sram
     .err_o   (rsp_fifo_error)
   );
 
-  // Assertions
+  // below assertion fails when SRAM rvalid is asserted even though ReqFifo is empty
   `ASSERT(rvalidHighReqFifoEmpty, rvalid_i |-> reqfifo_rvalid)
+
+  // below assertion fails when outstanding value is too small (SRAM rvalid is asserted
+  // even though the RspFifo is full)
   `ASSERT(rvalidHighWhenRspFifoFull, rvalid_i |-> rspfifo_wready)
+
+  // If both ErrOnWrite and ErrOnRead are set, this block is useless
   `ASSERT_INIT(adapterNoReadOrWrite, (ErrOnWrite & ErrOnRead) == 0)
+
   `ASSERT_INIT(SramDwHasByteGranularity_A, SramDw % 8 == 0)
-  `ASSERT_INIT(SramDwIsMultipleOfAhbWidth_A, SramDw % AhbDw == 0)
+  `ASSERT_INIT(SramDwIsMultipleOfTlulWidth_A, SramDw % top_pkg::TL_DW == 0)
+
+  // These parameter options cannot both be true at the same time
   `ASSERT_INIT(DataIntgOptions_A, ~(EnableDataIntgGen & EnableDataIntgPt))
 
-  // Output assertions
-  `ASSERT_KNOWN(ReqOutKnown_A,   req_o)
-  `ASSERT_KNOWN(WeOutKnown_A,    we_o)
-  `ASSERT_KNOWN(AddrOutKnown_A,  addr_o)
+  // Make sure that outputs are defined (a special case for tl_o is explained separately below)
+  `ASSERT_KNOWN(ReqOutKnown_A,   req_o  )
+  `ASSERT_KNOWN(WeOutKnown_A,    we_o   )
+  `ASSERT_KNOWN(AddrOutKnown_A,  addr_o )
   `ASSERT_KNOWN(WdataOutKnown_A, wdata_o)
   `ASSERT_KNOWN(WmaskOutKnown_A, wmask_o)
-  `ASSERT_KNOWN(AhbHreadyoutKnown_A, ahb_hreadyout_o)
-  `ASSERT_KNOWN(AhbHrespKnown_A, ahb_hresp_o)
 
+  // We'd like to claim that the payload of the TL output is known, but this isn't necessarily true!
+  // This block is just an adapter that converts from an SRAM interface to a TL interface. To make
+  // the assertion true, we need to weaken it to say that that tl_o is only X if the SRAM supplied
+  // that X.
+  //
+  // This is a bit tricky to track because SRAM responses get stored in u_rspfifo. Assuming that the
+  // FIFO doesn't manufacture X's (an assertion in prim_fifo_sync), the only stage of the path
+  // needed in this file is the following:
+  `ASSERT_KNOWN(TlOutValidKnown_A, tl_o.d_valid)
+  `ASSERT(TlOutKnownIfFifoKnown_A, !$isunknown(rspfifo_rdata) -> !$isunknown(tl_o))
+
+  // The definition of d_valid leads to the assertion below.
+  `ASSERT(DValidNeedsReqFifoRValid_A, d_valid -> reqfifo_rvalid)
 endmodule

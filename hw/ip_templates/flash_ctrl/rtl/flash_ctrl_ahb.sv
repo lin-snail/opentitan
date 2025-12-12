@@ -647,8 +647,8 @@ module flash_ctrl_ahb
     end
   end
 
-  // tlul adapter represents software's access interface to flash
-  tlul_adapter_sram #(
+  // ahb adapter represents software's access interface to flash
+  ahb_adapter_sram #(
     .SramAw(1),           //address unused
     .SramDw(BusWidth),
     .ByteAccess(0),       //flash may not support byte access
@@ -658,8 +658,8 @@ module flash_ctrl_ahb
   ) u_to_rd_fifo (
     .clk_i,
     .rst_ni,
-    .tl_i                       ('b0),//ahb_win_h2d[1]
-    .tl_o                       (),//ahb_win_d2h[1]
+    .ahb_i                      (ahb_win_h2d[1]),
+    .ahb_o                      (ahb_win_d2h[1]),
     .en_ifetch_i                (prim_mubi_pkg::MuBi4False),
     .req_o                      (adapter_req),
     .req_type_o                 (),
