@@ -80,7 +80,7 @@ module ahb_socket_1n #(
   // Error responder
   // ---------------------------------------------------------------------------
 
-  logic [AHB_DATA_WIDTH-1:0] err_HRDATA;
+  logic [32-1:0] err_HRDATA;
   logic                      err_HREADYOUT;
   logic                      err_HRESP;
 
@@ -103,7 +103,7 @@ module ahb_socket_1n #(
   // Return path mux
   // ---------------------------------------------------------------------------
 
-  logic [AHB_DATA_WIDTH-1:0] mux_HRDATA;
+  logic [32-1:0] mux_HRDATA;
   logic                      mux_HREADY;
   logic                      mux_HRESP;
 
