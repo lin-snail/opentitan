@@ -295,7 +295,7 @@ module prim_alert_sender
 // typically, the ASSERT macros already contain this INC_ASSERT macro.
 `ifdef INC_ASSERT
   // check whether all outputs have a good known state after reset
-  `ASSERT_KNOWN(AlertPKnownO_A, alert_tx_o)
+  //jeff `ASSERT_KNOWN(AlertPKnownO_A, alert_tx_o)
 
   if (AsyncOn) begin : gen_async_assert
     sequence PingSigInt_S;

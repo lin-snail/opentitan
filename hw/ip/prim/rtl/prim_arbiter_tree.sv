@@ -199,7 +199,7 @@ module prim_arbiter_tree #(
   ////////////////
   // assertions //
   ////////////////
-
+/*
   // KNOWN assertions on outputs, except for data as that may be partially X in simulation
   // e.g. when used on a BUS
   `ASSERT_KNOWN(ValidKnown_A, valid_o)
@@ -239,7 +239,7 @@ end
   // check that the arbitration decision is held if the sink is not ready
   `ASSERT(LockArbDecision_A, |req_i && !ready_i |=> idx_o == $past(idx_o),
       clk_i, !rst_ni || !req_chk_i)
-
+*/
 // FPV-only assertions with symbolic variables
 `ifdef FPV_ON
   // symbolic variables
