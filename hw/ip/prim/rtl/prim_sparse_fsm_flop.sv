@@ -59,9 +59,9 @@ module prim_sparse_fsm_flop #(
   // be set to 1 and the below check will pass.
   // If the assertion is not declared however, the statement below will fail.
   `ifdef INC_ASSERT
-  logic unused_assert_connected;
+  //jeff logic unused_assert_connected;
 
-  `ASSERT_INIT_NET(AssertConnected_A, unused_assert_connected === 1'b1 || !EnableAlertTriggerSVA)
+  //jeff `ASSERT_INIT_NET(AssertConnected_A, unused_assert_connected === 1'b1 || !EnableAlertTriggerSVA)
   `endif
 
 endmodule

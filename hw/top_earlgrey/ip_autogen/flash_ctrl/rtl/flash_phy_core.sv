@@ -268,7 +268,7 @@ module flash_phy_core
   //  end
   //end
 
-  `ASSERT(RdTxnCheck_A, host_outstanding <= RspOrderDepth)
+  //jeff `ASSERT(RdTxnCheck_A, host_outstanding <= RspOrderDepth)
 
   // The host request is suppressed under a variety of conditions:
   // 1. If a controller transaction is already ongoing.

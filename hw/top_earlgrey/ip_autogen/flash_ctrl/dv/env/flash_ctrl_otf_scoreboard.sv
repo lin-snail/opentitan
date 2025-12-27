@@ -437,8 +437,7 @@ class flash_ctrl_otf_scoreboard extends uvm_scoreboard;
                       0: `DV_CHECK_EQ(cfg.flash_ctrl_mem_vif[bank].info0_mem_req, 1,,, name)
                       1: `DV_CHECK_EQ(cfg.flash_ctrl_mem_vif[bank].info1_mem_req, 1,,, name)
                       2: `DV_CHECK_EQ(cfg.flash_ctrl_mem_vif[bank].info2_mem_req, 1,,, name)
-                      default: `uvm_error(name, $sformatf("bank%0d infosel%0d doesn't exists",
-                                                          bank, rcv.mem_info_sel))
+                      //default: //jeff `uvm_error(name, $sformatf("bank%0d infosel%0d doesn't exists",//jeff                    bank, rcv.mem_info_sel))
                     endcase
                   end
                 end

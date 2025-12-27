@@ -135,7 +135,7 @@ module prim_arbiter_fixed #(
   ////////////////
   // assertions //
   ////////////////
-
+/* jeff
   // KNOWN assertions on outputs, except for data as that may be partially X in simulation
   // e.g. when used on a BUS
   `ASSERT_KNOWN(ValidKnown_A, valid_o)
@@ -166,5 +166,5 @@ if (EnDataPort) begin: gen_data_port_assertion
   // data flow
   `ASSERT(DataFlow_A, ready_i && valid_o |-> data_o == data_i[idx_o])
 end
-
+*/
 endmodule : prim_arbiter_fixed

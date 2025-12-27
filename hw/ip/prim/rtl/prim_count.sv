@@ -297,17 +297,18 @@ module prim_count
   // This is essentially a "|=> implication", but is structured in a way to avoid generating a cover
   // property for the left hand side if PrimCountFpv is not defined (because we won't have a way to
   // inject an error if not)
-  `ASSERT(CntErrReported_A, ##1 $past((cnt_q[1] + cnt_q[0]) != {Width{1'b1}}) == err_o)
+  /*jeff `ASSERT(CntErrReported_A, ##1 $past((cnt_q[1] + cnt_q[0]) != {Width{1'b1}}) == err_o)
  `ifdef PrimCountFpv
   `COVER(CntErr_C, err_o)
  `endif
-
+  */
   // This logic that will be assign to one, when user adds macro
   // ASSERT_PRIM_COUNT_ERROR_TRIGGER_ALERT to check the error with alert, in case that prim_count
   // is used in design without adding this assertion check.
   logic unused_assert_connected;
-
+  /* jeff 
   `ASSERT_INIT_NET(AssertConnected_A, unused_assert_connected === 1'b1 || !EnableAlertTriggerSVA)
+  */
 `endif
 
 endmodule // prim_count

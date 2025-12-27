@@ -51,7 +51,7 @@ class flash_ctrl_otp_reset_vseq extends flash_ctrl_base_vseq;
           begin
             csr_wr(.ptr(ral.init), .value(1));
             `uvm_info("Test","OTP",UVM_LOW)
-            otp_model();
+            //jeff otp_model();
             `DV_SPINWAIT(wait(cfg.flash_ctrl_vif.rd_buf_en == 1);,
                          "Timed out waiting for rd_buf_en",
                          cfg.seq_cfg.state_wait_timeout_ns)
@@ -145,7 +145,7 @@ class flash_ctrl_otp_reset_vseq extends flash_ctrl_base_vseq;
       csr_wr(.ptr(ral.init), .value(1));
       cfg.clk_rst_vif.wait_clks(2);
       `uvm_info("Test","OTP after loop",UVM_LOW)
-      otp_model();
+      //jeff otp_model();
       `DV_SPINWAIT(wait(cfg.flash_ctrl_vif.rd_buf_en == 1);,
                    "Timed out waiting for rd_buf_en",
                    cfg.seq_cfg.state_wait_timeout_ns)

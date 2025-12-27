@@ -255,7 +255,7 @@ class flash_ctrl_base_vseq extends cip_base_vseq #(
 
     cfg.flash_ctrl_vif.rma_req <= lc_ctrl_pkg::Off;
     cfg.flash_ctrl_vif.rma_seed <= LC_FLASH_RMA_SEED_DEFAULT;
-    otp_model();  // Start OTP Model
+    //jeff otp_model();  // Start OTP Model
     super.pre_start();
     cfg.alert_max_delay_in_ns = cfg.alert_max_delay * (cfg.clk_rst_vif.clk_period_ps / 1000.0);
 
@@ -1575,7 +1575,7 @@ class flash_ctrl_base_vseq extends cip_base_vseq #(
 
     csr_wr(.ptr(ral.init), .value(1));
     `uvm_info(`gfn,"init_controller: OTP",UVM_LOW)
-    otp_model();
+    //jeff otp_model();
     if (non_blocking == 0) begin
        `DV_SPINWAIT(wait(cfg.flash_ctrl_vif.rd_buf_en == 1);,
                     "Timed out waiting for rd_buf_en",

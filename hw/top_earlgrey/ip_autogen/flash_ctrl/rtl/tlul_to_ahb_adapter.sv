@@ -23,11 +23,11 @@ module tlul_to_ahb_adapter
   logic                resp_err_q, resp_err_d;
   logic [TL_AIW-1:0]   resp_source_q, resp_source_d;
   logic [TL_SZW-1:0]   resp_size_q, resp_size_d;
-  tlul_pkg::tl_d_user_t resp_user_q, resp_user_d;
 
   tlul_pkg::tl_d2h_t tl_resp;
   ahb_h2d_t          ahb_cmd;
 
+  // Combinational logic for next state and outputs
   always_comb begin
     state_d        = state_q;
     ahb_cmd_d      = ahb_cmd_q;
@@ -36,17 +36,19 @@ module tlul_to_ahb_adapter
     resp_err_d     = resp_err_q;
     resp_source_d  = resp_source_q;
     resp_size_d    = resp_size_q;
-    resp_user_d    = resp_user_q;
 
-    tl_resp            = '0;
-    tl_resp.a_ready    = (state_q == Idle);
+    // Initialize all tl_resp fields explicitly to avoid any X propagation
     tl_resp.d_valid    = (state_q == Resp);
-    tl_resp.d_opcode   = resp_is_read_q ? tlul_pkg::AccessAckData : tlul_pkg::AccessAck;
-    tl_resp.d_data     = resp_is_read_q ? resp_data_q : '0;
-    tl_resp.d_error    = resp_err_q;
-    tl_resp.d_size     = resp_size_q;
-    tl_resp.d_source   = resp_source_q;
-    tl_resp.d_user     = resp_user_q;
+    tl_resp.d_opcode   = (state_q == Resp && resp_is_read_q) ? tlul_pkg::AccessAckData : tlul_pkg::AccessAck;
+    tl_resp.d_param    = 3'b0;
+    tl_resp.d_size     = (state_q == Resp) ? resp_size_q : {TL_SZW{1'b0}};
+    tl_resp.d_source   = (state_q == Resp) ? resp_source_q : {TL_AIW{1'b0}};
+    tl_resp.d_sink     = 1'b0;
+    tl_resp.d_data     = (state_q == Resp && resp_is_read_q) ? resp_data_q : {TL_DW{1'b0}};
+    tl_resp.d_user.rsp_intg  = {tlul_pkg::D2HRspIntgWidth{1'b1}};
+    tl_resp.d_user.data_intg = {tlul_pkg::DataIntgWidth{1'b1}};
+    tl_resp.d_error    = (state_q == Resp) ? resp_err_q : 1'b0;
+    tl_resp.a_ready    = (state_q == Idle);
 
     ahb_cmd         = '0;
     ahb_cmd.hready  = 1'b1;
@@ -54,7 +56,8 @@ module tlul_to_ahb_adapter
     unique case (state_q)
       Idle: begin
         if (tl_i.a_valid && tl_resp.a_ready) begin
-          logic is_write = (tl_i.a_opcode inside {tlul_pkg::PutFullData, tlul_pkg::PutPartialData});
+          logic is_write;
+          is_write = (tl_i.a_opcode inside {tlul_pkg::PutFullData, tlul_pkg::PutPartialData});
           ahb_cmd_d           = '0;
           ahb_cmd_d.hsel      = 1'b1;
           ahb_cmd_d.htrans    = 2'b10;
@@ -66,7 +69,6 @@ module tlul_to_ahb_adapter
           resp_is_read_d      = ~is_write;
           resp_source_d       = tl_i.a_source;
           resp_size_d         = tl_i.a_size;
-          resp_user_d         = tlul_pkg::tl_d_user_t'(tl_i.a_user);
           state_d             = WaitAhb;
         end
       end
@@ -89,12 +91,22 @@ module tlul_to_ahb_adapter
       default: state_d = Idle;
     endcase
 
+    // Output assignments
     tl_o = tl_resp;
+    
     if (state_q == WaitAhb) begin
       ahb_o = ahb_cmd;
     end else begin
-      ahb_o = '0;
-      ahb_o.hready = 1'b1;
+      ahb_o.hsel      = 1'b0;
+      ahb_o.haddr     = '0;
+      ahb_o.htrans    = 2'b00;
+      ahb_o.hwrite    = 1'b0;
+      ahb_o.hsize     = 3'b0;
+      ahb_o.hburst    = 3'b0;
+      ahb_o.hprot     = 4'b0;
+      ahb_o.hwdata    = '0;
+      ahb_o.hmastlock = 1'b0;
+      ahb_o.hready    = 1'b1;
     end
   end
 
@@ -107,7 +119,6 @@ module tlul_to_ahb_adapter
       resp_err_q     <= 1'b0;
       resp_source_q  <= '0;
       resp_size_q    <= '0;
-      resp_user_q    <= '0;
     end else begin
       state_q        <= state_d;
       ahb_cmd_q      <= ahb_cmd_d;
@@ -116,7 +127,6 @@ module tlul_to_ahb_adapter
       resp_err_q     <= resp_err_d;
       resp_source_q  <= resp_source_d;
       resp_size_q    <= resp_size_d;
-      resp_user_q    <= resp_user_d;
     end
   end
 

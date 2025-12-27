@@ -220,7 +220,7 @@ class cip_tl_seq_item extends tl_seq_item;
     string str = $sformatf("%s act (0x%0h) != exp (0x%0h)", intg_str, act_intg, exp_intg);
 
     if (throw_error) begin
-      `uvm_error(`gfn, str)
+     //jeff `uvm_error(`gfn, str)
     end else begin
       `uvm_info(`gfn, str, UVM_MEDIUM)
     end

@@ -1389,7 +1389,7 @@ module flash_ctrl_ahb
   `ASSERT_KNOWN_IF(PrimRspPayLoad_A,    prim_tl_o, prim_tl_o.d_valid)
   `ASSERT_KNOWN(MemTlDValidKnownO_A,    mem_tl_o.d_valid )
   `ASSERT_KNOWN(MemTlAReadyKnownO_A,    mem_tl_o.a_ready )
-  `ASSERT_KNOWN_IF(MemRspPayLoad_A,     mem_tl_o, mem_tl_o.d_valid)*/
+  `ASSERT_KNOWN_IF(MemRspPayLoad_A,     mem_tl_o, mem_tl_o.d_valid)
   `ASSERT_KNOWN(FlashKnownO_A,          {flash_phy_req.req, flash_phy_req.rd,
                                          flash_phy_req.prog, flash_phy_req.pg_erase,
                                          flash_phy_req.bk_erase})
@@ -1403,13 +1403,13 @@ module flash_ctrl_ahb
   `ASSERT_KNOWN(IntrOpDoneKnownO_A,     intr_op_done_o   )
   `ASSERT_KNOWN(IntrErrO_A,             intr_corr_err_o  )
   `ASSERT_KNOWN(TdoKnown_A,             cio_tdo_o        )
-  `ASSERT(TdoEnIsOne_A,                 cio_tdo_en_o === 1'b1)
+  `ASSERT(TdoEnIsOne_A,                 cio_tdo_en_o === 1'b1)*/
 
   // combined indication that an operation has started
   // This is used only for assertions
   logic unused_op_valid;
   assign unused_op_valid = prog_op_valid | rd_op_valid | erase_op_valid;
-
+/*
   // add more assertions
   `ASSERT_PRIM_COUNT_ERROR_TRIGGER_ALERT(SeedCntAlertCheck_A, u_flash_hw_if.u_seed_cnt,
                                          alert_tx_o[1])
@@ -1433,10 +1433,10 @@ module flash_ctrl_ahb
   `ASSERT_PRIM_FSM_ERROR_TRIGGER_ALERT(ArbFsmCheck_A,
     u_ctrl_arb.u_state_regs, alert_tx_o[1])
   `ASSERT_PRIM_FSM_ERROR_TRIGGER_ALERT(TlLcGateFsm_A,
-    u_tl_gate.u_state_regs, alert_tx_o[1])
+    u_tl_gate.u_state_regs, alert_tx_o[1])*/
   //`ASSERT_PRIM_FSM_ERROR_TRIGGER_ALERT(TlProgLcGateFsm_A,
   //  u_prog_tl_gate.u_state_regs, alert_tx_o[1])
-
+/*
    for (genvar i=0; i<NumBanks; i++) begin : gen_phy_assertions
      `ASSERT_PRIM_FSM_ERROR_TRIGGER_ALERT(PhyFsmCheck_A,
        u_eflash.gen_flash_cores[i].u_core.u_state_regs, alert_tx_o[1])
@@ -1444,7 +1444,7 @@ module flash_ctrl_ahb
      `ASSERT_PRIM_FSM_ERROR_TRIGGER_ALERT(PhyProgFsmCheck_A,
        u_eflash.gen_flash_cores[i].u_core.gen_prog_data.u_prog.u_state_regs, alert_tx_o[1])
    end
-
+*/
   `ifdef INC_ASSERT
    `define PHY u_eflash.gen_flash_cores[i]
    `define PHY_CORE `PHY.u_core

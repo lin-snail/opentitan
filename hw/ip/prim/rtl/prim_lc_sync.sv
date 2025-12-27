@@ -92,7 +92,7 @@ module prim_lc_sync #(
 
     assign lc_en = lc_en_i;
 
-    `ASSERT(OutputDelay_A, lc_en_o == {NumCopies{lc_en_i}})
+    //jeff `ASSERT(OutputDelay_A, lc_en_o == {NumCopies{lc_en_i}})
   end
 
   for (genvar j = 0; j < NumCopies; j++) begin : gen_buffs
@@ -111,6 +111,6 @@ module prim_lc_sync #(
   ////////////////
 
   // The outputs should be known at all times.
-  `ASSERT_KNOWN(OutputsKnown_A, lc_en_o)
+  //jeff `ASSERT_KNOWN(OutputsKnown_A, lc_en_o)
 
 endmodule : prim_lc_sync

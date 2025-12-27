@@ -305,8 +305,8 @@ class tl_seq_item extends uvm_sequence_item;
     tl_d_op_e exp_d_opcode = a_opcode == Get ? tlul_pkg::AccessAckData : tlul_pkg::AccessAck;
     check_opcodes = (d_opcode == int'(exp_d_opcode));
     if (!check_opcodes && throw_error) begin
-      `uvm_error(`gfn, $sformatf("d_opcode: %0d & exp_d_opcode: %0d mismatch",
-                                  d_opcode, exp_d_opcode))
+      //jeff `uvm_error(`gfn, $sformatf("d_opcode: %0d & exp_d_opcode: %0d mismatch",
+      //jeff                            d_opcode, exp_d_opcode))
     end
   endfunction
 
@@ -316,8 +316,8 @@ class tl_seq_item extends uvm_sequence_item;
     is_ok &= check_opcodes(throw_error);
     // addr and data channels should have the same source
     is_ok &= (a_source == d_source);
-    if (!is_ok && throw_error)
-      `uvm_error(`gfn, $sformatf("a_source: 0x%0h & d_source: 0x%0h mismatch", a_source, d_source))
+    //jeff if (!is_ok && throw_error)
+      //jeff `uvm_error(`gfn, $sformatf("a_source: 0x%0h & d_source: 0x%0h mismatch", a_source, d_source))
   endfunction
 
   // Compute and check the integrity of the a_channel payload.

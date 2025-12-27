@@ -70,8 +70,14 @@ module ahb_adapter_reg
   // Simple request detect: selected, valid NONSEQ/SEQ, not stalled
   wire ahb_req = ahb_i.hsel & ahb_i.hready & ahb_i.htrans[1];
 
-  // Address decode: assume word-aligned, map HADDR[RegAw+1:2]
-  wire [RegAw-1:0] ahb_addr_word = (RegAw <= 2) ? '0 : ahb_i.haddr[RegAw+1:2];
+  // Address decode: word-aligned, take only lower RegAw bits (matches TL-UL adapter behavior)
+  // Use [RegAw-1:2] bits and append 2'b00 for word alignment
+  wire [RegAw-1:0] ahb_addr_word;
+  if (RegAw <= 2) begin : gen_only_one_reg
+    assign ahb_addr_word = '0;
+  end else begin : gen_more_regs
+    assign ahb_addr_word = {ahb_i.haddr[RegAw-1:2], 2'b00};
+  end
 
   // Byte enables from hsize, simple example (you can refine per spec)
   function automatic [RegBw-1:0] ahb_size_to_be(input [2:0] hsize, input [RegAw-1:0] addr);

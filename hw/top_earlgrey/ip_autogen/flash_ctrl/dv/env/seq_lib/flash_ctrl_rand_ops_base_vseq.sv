@@ -287,8 +287,8 @@ class flash_ctrl_rand_ops_base_vseq extends flash_ctrl_base_vseq;
     cfg.flash_ctrl_vif.lc_iso_part_sw_wr_en     = lc_ctrl_pkg::On;
     cfg.scb_check                               = 1;
     for (int i = 1; i <= num_trans; i++) begin
-      `uvm_info(`gfn, $sformatf("Configuring flash_ctrl %0d/%0d", i, num_trans), UVM_MEDIUM)
-
+      `uvm_info(`gfn, $sformatf("Configuring flash_ctrl %0d/%0d", i, num_trans), UVM_LOW)
+      $display("jeff: configuring flash ctrl");
       // If external_cfg=1 it means this sequence is being randomized by another sequence and this
       //  randomization will possibly override the upper randomization (Added specifically for
       //  partner sequences using this one).

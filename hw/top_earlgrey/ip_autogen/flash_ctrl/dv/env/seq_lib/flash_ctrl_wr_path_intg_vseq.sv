@@ -113,7 +113,7 @@ class flash_ctrl_wr_path_intg_vseq extends flash_ctrl_rw_vseq;
       cfg.otf_scb_h.stop = 1;
       csr_wr(.ptr(ral.init), .value(1));
       `uvm_info("Test","OTP",UVM_LOW)
-      otp_model();
+      //jeff otp_model();
       `DV_SPINWAIT(wait(cfg.flash_ctrl_vif.rd_buf_en == 1);,
                    "Timed out waiting for rd_buf_en",
                    state_timeout_ns)

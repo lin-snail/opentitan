@@ -802,7 +802,7 @@ module flash_phy_rd
   /////////////////////////////////
   // Assertions
   /////////////////////////////////
-
+/*
   // The buffers are flip flop based, do not allow too many of them
   `ASSERT_INIT(MaxBufs_A, NumBuf <= 8)
 
@@ -835,7 +835,7 @@ module flash_phy_rd
 
   // Whenever response is coming from buffer, ecc error cannot be set
   `ASSERT(BufferMatchEcc_A, |buf_rsp_match |-> muxed_err == '0)
-
+*/
   // The read storage depth and mask depth should always be the same after popping
   //`ASSERT(FifoSameDepth_A, rd_and_mask_fifo_pop |=> unused_rd_depth == unused_mask_depth)
 

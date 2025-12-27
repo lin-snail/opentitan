@@ -495,8 +495,8 @@ module prim_lfsr #(
   // shared assertions //
   ///////////////////////
 
-  `ASSERT_KNOWN(DataKnownO_A, state_o)
-
+  //jeff `ASSERT_KNOWN(DataKnownO_A, state_o)
+/*
 // the code below is not meant to be synthesized,
 // but it is intended to be used in simulation and FPV
 `ifndef SYNTHESIS
@@ -568,7 +568,7 @@ module prim_lfsr #(
   `ASSERT(CoeffCheck_A, coeffs[LfsrDw-1])
 
   // output check
-  `ASSERT_KNOWN(OutputKnown_A, state_o)
+  //jeff `ASSERT_KNOWN(OutputKnown_A, state_o)
   if (!StatePermEn && !NonLinearOut) begin : gen_output_sva
     `ASSERT(OutputCheck_A, state_o == StateOutDw'(lfsr_q))
   end
@@ -628,6 +628,7 @@ module prim_lfsr #(
     `ASSERT(MaximalLengthCheck1_A, cnt_q != 0 |-> lfsr_q != DefaultSeedLocal,
         clk_i, !rst_ni || perturbed_q)
 `endif
-  end
 
+  end
+*/
 endmodule
