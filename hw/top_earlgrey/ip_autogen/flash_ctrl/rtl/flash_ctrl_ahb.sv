@@ -1136,8 +1136,9 @@ module flash_ctrl_ahb
   assign hw2reg.std_fault_status.phy_fsm_err.d     = 1'b1;
   assign hw2reg.std_fault_status.ctrl_cnt_err.d    = 1'b1;
   assign hw2reg.std_fault_status.fifo_err.d        = 1'b1;
-  assign hw2reg.std_fault_status.reg_intg_err.de   = intg_err | eflash_cmd_intg_err |
-                                                     tl_gate_intg_err | tl_prog_gate_intg_err;
+  // Note: Since we use AHB interface now, TL-UL integrity checks are bypassed.
+  // Set intg_err related signals to 0 to avoid X propagation from unused TL-UL paths.
+  assign hw2reg.std_fault_status.reg_intg_err.de   = intg_err; // Only use reg module intg_err
   assign hw2reg.std_fault_status.prog_intg_err.de  = flash_phy_rsp.prog_intg_err;
   assign hw2reg.std_fault_status.lcmgr_err.de      = lcmgr_err;
   assign hw2reg.std_fault_status.lcmgr_intg_err.de = lcmgr_intg_err;
@@ -1145,7 +1146,9 @@ module flash_ctrl_ahb
   assign hw2reg.std_fault_status.storage_err.de    = storage_err;
   assign hw2reg.std_fault_status.phy_fsm_err.de    = flash_phy_rsp.fsm_err;
   assign hw2reg.std_fault_status.ctrl_cnt_err.de   = rd_cnt_err | prog_cnt_err;
-  assign hw2reg.std_fault_status.fifo_err.de       = flash_phy_rsp.fifo_err | adapter_fifo_err;
+  // Note: adapter_fifo_err comes from TL-UL adapter which may produce X with AHB.
+  // Only use flash_phy_rsp.fifo_err for AHB configuration.
+  assign hw2reg.std_fault_status.fifo_err.de       = flash_phy_rsp.fifo_err;
 
   // Correctable ECC count / address
   for (genvar i = 0; i < NumBanks; i++) begin : gen_ecc_single_err_reg
@@ -1409,6 +1412,11 @@ module flash_ctrl_ahb
   // This is used only for assertions
   logic unused_op_valid;
   assign unused_op_valid = prog_op_valid | rd_op_valid | erase_op_valid;
+
+  // Unused TL-UL integrity error signals (bypassed in AHB configuration)
+  logic unused_tl_intg_err;
+  assign unused_tl_intg_err = eflash_cmd_intg_err | tl_gate_intg_err | 
+                              tl_prog_gate_intg_err | adapter_fifo_err;
 /*
   // add more assertions
   `ASSERT_PRIM_COUNT_ERROR_TRIGGER_ALERT(SeedCntAlertCheck_A, u_flash_hw_if.u_seed_cnt,

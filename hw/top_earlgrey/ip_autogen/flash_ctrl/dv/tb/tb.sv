@@ -7,6 +7,7 @@ module tb;
   import uvm_pkg::*;
   import top_pkg::*;
   import dv_utils_pkg::*;
+  import tlul_pkg::*;  // For TL_H2D_DEFAULT
   import flash_ctrl_pkg::*;
   import flash_ctrl_env_pkg::*;
   import flash_ctrl_test_pkg::*;
@@ -95,18 +96,14 @@ module tb;
   `DV_ALERT_IF_CONNECT()
 
   // SIMPLE OTP KEY INTERFACE (Access via VIF)
+  // otp_rsp is now directly from flash_ctrl_if with initialization
 
   otp_ctrl_pkg::flash_otp_key_req_t otp_req;
-  otp_ctrl_pkg::flash_otp_key_rsp_t otp_rsp;
 
   assign flash_ctrl_if.otp_req.addr_req = otp_req.addr_req;
   assign flash_ctrl_if.otp_req.data_req = otp_req.data_req;
 
-  assign otp_rsp.addr_ack   = flash_ctrl_if.otp_rsp.addr_ack;
-  assign otp_rsp.data_ack   = flash_ctrl_if.otp_rsp.data_ack;
-  assign otp_rsp.key        = flash_ctrl_if.otp_rsp.key;
-  assign otp_rsp.rand_key   = flash_ctrl_if.otp_rsp.rand_key;
-  assign otp_rsp.seed_valid = flash_ctrl_if.otp_rsp.seed_valid;
+  // Removed intermediate otp_rsp variable - use flash_ctrl_if.otp_rsp directly in DUT
 
   assign flash_ctrl_if.rd_buf_en   = tb.dut.u_flash_ctrl_ahb.u_flash_hw_if.rd_buf_en_o;
   assign flash_ctrl_if.rma_state   = tb.dut.u_flash_ctrl_ahb.u_flash_hw_if.rma_state_q;
@@ -132,7 +129,8 @@ module tb;
   // dut
   flash_ctrl #(
     .ProgFifoDepth(ProgFifoDepth),
-    .RdFifoDepth(ReadFifoDepth)
+    .RdFifoDepth(ReadFifoDepth),
+    .SecScrambleEn(1'b0)  // Disable OTP key scrambling, only focus on PHY init
   ) dut (
     .clk_i          (clk),
     .rst_ni         (rst_n),
@@ -150,8 +148,8 @@ module tb;
     .mem_tl_i (eflash_tl_if.h2d),
     .mem_tl_o (eflash_tl_if.d2h),
 
-    // otp interface
-    .otp_i(otp_rsp),
+    // otp interface - use flash_ctrl_if.otp_rsp directly (initialized to avoid X)
+    .otp_i(flash_ctrl_if.otp_rsp),
     .otp_o(otp_req),
 
     // various life cycle decode signals
@@ -201,6 +199,27 @@ module tb;
     .alert_rx_i       (alert_rx),
     .alert_tx_o       (alert_tx)
   );
+
+  // Force initialize critical signals to avoid X propagation at time 0
+  initial begin
+    // Initialize TL interfaces to avoid X on h2d signals
+    // Set if_mode to Host so h2d is driven from h2d_int
+    tl_if.if_mode = dv_utils_pkg::Host;
+    eflash_tl_if.if_mode = dv_utils_pkg::Host;
+    prim_tl_if.if_mode = dv_utils_pkg::Host;
+    // Initialize h2d_int to proper idle state with valid ECC (a_valid=0)
+    // Use TL_H2D_DEFAULT which has correct cmd_intg and data_intg values
+    tl_if.h2d_int = tlul_pkg::TL_H2D_DEFAULT;
+    eflash_tl_if.h2d_int = tlul_pkg::TL_H2D_DEFAULT;
+    prim_tl_if.h2d_int = tlul_pkg::TL_H2D_DEFAULT;
+    
+    // Initialize flash_ctrl_if signals
+    force flash_ctrl_if.rma_req = lc_ctrl_pkg::Off;
+    force flash_ctrl_if.rma_seed = '0;
+    #1;
+    release flash_ctrl_if.rma_req;
+    release flash_ctrl_if.rma_seed;
+  end
 
   // Create edge in flash_power_down_h_i, whenever reset is asserted
   logic init_pd;

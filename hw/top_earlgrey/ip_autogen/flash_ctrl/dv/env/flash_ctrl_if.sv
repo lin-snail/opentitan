@@ -29,17 +29,23 @@ interface flash_ctrl_if (
 
   keymgr_flash_t                    keymgr;
 
-  lc_tx_t                           rma_req;
-  lc_flash_rma_seed_t               rma_seed;
+  lc_tx_t                           rma_req = lc_ctrl_pkg::Off;  // Initialize to Off to avoid X
+  lc_flash_rma_seed_t               rma_seed = '0;  // Initialize to avoid X
   lc_tx_t                           rma_ack;
 
   otp_ctrl_pkg::flash_otp_key_req_t otp_req;
-  otp_ctrl_pkg::flash_otp_key_rsp_t otp_rsp;
+  otp_ctrl_pkg::flash_otp_key_rsp_t otp_rsp = '{
+    addr_ack:   1'b0,
+    data_ack:   1'b0,
+    key:        '0,
+    rand_key:   '0,
+    seed_valid: 1'b0
+  };
 
-  // JTAG
-  logic                             cio_tck;
-  logic                             cio_tms;
-  logic                             cio_tdi;
+  // JTAG - Initialize to avoid X
+  logic                             cio_tck = 1'b0;
+  logic                             cio_tms = 1'b0;
+  logic                             cio_tdi = 1'b0;
   logic                             cio_tdo_en;
   logic                             cio_tdo;
 
