@@ -284,7 +284,6 @@ module flash_ctrl_ahb
   // software tlul interface to read fifo
   logic adapter_req;
   logic adapter_rvalid;
-  logic adapter_fifo_err;
 
   // software tlul interface to prog fifo
   logic sw_wvalid;
@@ -536,21 +535,17 @@ module flash_ctrl_ahb
     .SramAw(1),          //address unused
     .SramDw(BusWidth),
     .ByteAccess(0),      //flash may not support byte access
-    .ErrOnRead(1),       //reads not supported
-    .EnableDataIntgPt(1) //passthrough data integrity
+    .ErrOnRead(1)        //reads not supported
   ) u_to_prog_fifo (
     .clk_i,
     .rst_ni,
     .ahb_i                      (ahb_win_h2d[0]),
     .ahb_o                      (ahb_win_d2h[0]),
-    .en_ifetch_i                (prim_mubi_pkg::MuBi4False),
     .req_o                      (sw_wvalid),
-    .req_type_o                 (),
     .gnt_i                      (sw_wready),
     .we_o                       (),
     .addr_o                     (),
     .wmask_o                    (),
-    .intg_error_o               (),
     .wdata_o                    (sw_wdata),
     .rdata_i                    ('0),
     .rvalid_i                   (1'b0),
@@ -653,16 +648,13 @@ module flash_ctrl_ahb
     .SramDw(BusWidth),
     .ByteAccess(0),       //flash may not support byte access
     .ErrOnWrite(1),       //writes not supported
-    .EnableDataIntgPt(1),
     .SecFifoPtr(1)        // SEC_CM: FIFO.CTR.REDUN
   ) u_to_rd_fifo (
     .clk_i,
     .rst_ni,
     .ahb_i                      (ahb_win_h2d[1]),
     .ahb_o                      (ahb_win_d2h[1]),
-    .en_ifetch_i                (prim_mubi_pkg::MuBi4False),
     .req_o                      (adapter_req),
-    .req_type_o                 (),
     // if there is no valid read operation, don't hang the
     // bus, just let things normally return
     .gnt_i                      (sw_rfifo_rvalid | rd_no_op_d),
@@ -670,7 +662,6 @@ module flash_ctrl_ahb
     .addr_o                     (),
     .wmask_o                    (),
     .wdata_o                    (),
-    .intg_error_o               (adapter_fifo_err),
     .rdata_i                    (sw_rfifo_rdata),
     .rvalid_i                   (adapter_rvalid | rd_no_op_q),
     .rerror_i                   ({rd_no_op_q, 1'b0}),
@@ -1136,8 +1127,9 @@ module flash_ctrl_ahb
   assign hw2reg.std_fault_status.phy_fsm_err.d     = 1'b1;
   assign hw2reg.std_fault_status.ctrl_cnt_err.d    = 1'b1;
   assign hw2reg.std_fault_status.fifo_err.d        = 1'b1;
-  assign hw2reg.std_fault_status.reg_intg_err.de   = intg_err | eflash_cmd_intg_err |
-                                                     tl_gate_intg_err | tl_prog_gate_intg_err;
+  // Note: Since we use AHB interface now, TL-UL integrity checks are bypassed.
+  // Set intg_err related signals to 0 to avoid X propagation from unused TL-UL paths.
+  assign hw2reg.std_fault_status.reg_intg_err.de   = intg_err; // Only use reg module intg_err
   assign hw2reg.std_fault_status.prog_intg_err.de  = flash_phy_rsp.prog_intg_err;
   assign hw2reg.std_fault_status.lcmgr_err.de      = lcmgr_err;
   assign hw2reg.std_fault_status.lcmgr_intg_err.de = lcmgr_intg_err;
@@ -1145,7 +1137,9 @@ module flash_ctrl_ahb
   assign hw2reg.std_fault_status.storage_err.de    = storage_err;
   assign hw2reg.std_fault_status.phy_fsm_err.de    = flash_phy_rsp.fsm_err;
   assign hw2reg.std_fault_status.ctrl_cnt_err.de   = rd_cnt_err | prog_cnt_err;
-  assign hw2reg.std_fault_status.fifo_err.de       = flash_phy_rsp.fifo_err | adapter_fifo_err;
+  // Note: adapter_fifo_err is removed in AHB configuration.
+  // Only use flash_phy_rsp.fifo_err for AHB configuration.
+  assign hw2reg.std_fault_status.fifo_err.de       = flash_phy_rsp.fifo_err;
 
   // Correctable ECC count / address
   for (genvar i = 0; i < NumBanks; i++) begin : gen_ecc_single_err_reg

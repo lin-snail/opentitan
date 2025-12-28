@@ -14,9 +14,6 @@
 module ahb_adapter_reg
   import prim_mubi_pkg::mubi4_t;
 #(
-  parameter  bit CmdIntgCheck      = 0,  // unused, kept for compat
-  parameter  bit EnableRspIntgGen  = 0,  // unused, kept for compat
-  parameter  bit EnableDataIntgGen = 0,  // unused, kept for compat
   parameter  int RegAw             = 8,  // Width of register address
   parameter  int RegDw             = 32, // Must match AHB data width
   parameter  int AccessLatency     = 0,  // 0: same cycle, 1: next cycle
@@ -25,17 +22,9 @@ module ahb_adapter_reg
   input clk_i,
   input rst_ni,
 
-  // Removed TL-UL interface
-  // input  tl_h2d_t tl_i,
-  // output tl_d2h_t tl_o,
-
-  // New: AHB-Lite host interface
+  // AHB-Lite host interface
   input  flash_ahb_pkg::ahb_h2d_t ahb_i,
   output flash_ahb_pkg::ahb_d2h_t ahb_o,
-
-  // control interface (kept for API compatibility, not used here)
-  input  mubi4_t  en_ifetch_i,
-  output logic    intg_error_o,
 
   // Register interface
   output logic             re_o,
@@ -166,13 +155,6 @@ module ahb_adapter_reg
       end
     endcase
   end
-
-  // No integrity/error tracking in this stripped-down AHB adapter
-  assign intg_error_o = 1'b0;
-
-  // Tie off unused control input
-  logic unused_en_ifetch;
-  assign unused_en_ifetch = ^en_ifetch_i;
 
   // Keep original width assertion
   `ASSERT_INIT(MatchedWidthAssert, RegDw == top_pkg::TL_DW)

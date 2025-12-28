@@ -161,17 +161,13 @@ module flash_ctrl_core_reg_top (
 
   ahb_adapter_reg #(
     .RegAw(AW),
-    .RegDw(DW),
-    .EnableDataIntgGen(1)
+    .RegDw(DW)
   ) u_reg_if (
     .clk_i  (clk_i),
     .rst_ni (rst_ni),
 
     .ahb_i (ahb_reg_h2d),
     .ahb_o (ahb_reg_d2h),
-
-    .en_ifetch_i(prim_mubi_pkg::MuBi4False),
-    .intg_error_o(),
 
     .we_o    (reg_we),
     .re_o    (reg_re),

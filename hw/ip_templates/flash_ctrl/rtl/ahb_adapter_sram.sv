@@ -15,13 +15,13 @@ module ahb_adapter_sram
   import flash_ahb_pkg::*;
   import prim_mubi_pkg::mubi4_t;
 #(
-  parameter int AHB_RSVD_WIDTH    = 12,//jeff  
-  parameter int AHB_DBW           = 12,//jeff  
-  parameter int AHB_TRANS_NONSEQ  = 12,//jeff  
-  parameter int AHB_TRANS_SEQ     = 12,//jeff  
-  parameter int AHB_AW            = 12,//jeff  
-  parameter int AHB_RESP_ERROR    = 0, //jeff
-  parameter int AHB_RESP_OKAY     = 0, //jeff
+  parameter int AHB_RSVD_WIDTH    = 12,
+  parameter int AHB_DBW           = 12,
+  parameter int AHB_TRANS_NONSEQ  = 12,
+  parameter int AHB_TRANS_SEQ     = 12,
+  parameter int AHB_AW            = 12,
+  parameter int AHB_RESP_ERROR    = 0,
+  parameter int AHB_RESP_OKAY     = 0,
   parameter int SramAw            = 12,
   parameter int SramDw            = 32, // Must be multiple of the AHB width
   parameter int Outstanding       = 1,  // Only one request is accepted
@@ -30,10 +30,6 @@ module ahb_adapter_sram
   parameter bit ByteAccess        = 1,  // 1: Enables sub-word write transactions.
   parameter bit ErrOnWrite        = 0,  // 1: Writes not allowed, automatically error
   parameter bit ErrOnRead         = 0,  // 1: Reads not allowed, automatically error
-  parameter bit CmdIntgCheck      = 0,  // 1: Enable command integrity check (unused for AHB)
-  parameter bit EnableRspIntgGen  = 0,  // 1: Generate response integrity (unused for AHB)
-  parameter bit EnableDataIntgGen = 0,  // 1: Generate response data integrity (unused for AHB)
-  parameter bit EnableDataIntgPt  = 0,  // 1: Passthrough command/response data integrity (unused for AHB)
   parameter bit SecFifoPtr        = 0,  // 1: Duplicated fifo pointers
   parameter bit EnableReadback    = 0,  // 1: Readback and check written/read data.
   parameter bit DataXorAddr       = 0,  // 1: XOR data and address for address protection
@@ -47,19 +43,13 @@ module ahb_adapter_sram
   input   ahb_h2d_t           ahb_i,
   output  ahb_d2h_t           ahb_o,
 
-  // control interface
-  input   mubi4_t en_ifetch_i,
-
   // SRAM interface
   output logic                 req_o,
-  output mubi4_t               req_type_o,
   input                        gnt_i,
   output logic                 we_o,
   output logic [SramAw-1:0]    addr_o,
   output logic [DataOutW-1:0]  wdata_o,
   output logic [DataOutW-1:0]  wmask_o,
-  output logic                 intg_error_o,
-  output logic [AHB_RSVD_WIDTH-1:0] user_rsvd_o,
   input        [DataOutW-1:0]  rdata_i,
   input                        rvalid_i,
   input        [1:0]           rerror_i, // 2 bit error [1]: Uncorrectable, [0]: Correctable
@@ -85,13 +75,6 @@ module ahb_adapter_sram
   logic reqfifo_error;
   logic readback_error;
   logic sram_byte_readback_error;
-
-  // Unused signals for AHB (integrity not used)
-  logic unused_en_ifetch;
-  assign unused_en_ifetch = ^en_ifetch_i;
-  assign intg_error_o = 1'b0;
-  assign req_type_o = prim_mubi_pkg::MuBi4False;
-  assign user_rsvd_o = '0;
 
   // readback check
   logic readback_error_q;

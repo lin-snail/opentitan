@@ -284,7 +284,6 @@ module flash_ctrl_ahb
   // software tlul interface to read fifo
   logic adapter_req;
   logic adapter_rvalid;
-  logic adapter_fifo_err;
 
   // software tlul interface to prog fifo
   logic sw_wvalid;
@@ -536,21 +535,17 @@ module flash_ctrl_ahb
     .SramAw(1),          //address unused
     .SramDw(BusWidth),
     .ByteAccess(0),      //flash may not support byte access
-    .ErrOnRead(1),       //reads not supported
-    .EnableDataIntgPt(1) //passthrough data integrity
+    .ErrOnRead(1)        //reads not supported
   ) u_to_prog_fifo (
     .clk_i,
     .rst_ni,
     .ahb_i                      (ahb_win_h2d[0]),
     .ahb_o                      (ahb_win_d2h[0]),
-    .en_ifetch_i                (prim_mubi_pkg::MuBi4False),
     .req_o                      (sw_wvalid),
-    .req_type_o                 (),
     .gnt_i                      (sw_wready),
     .we_o                       (),
     .addr_o                     (),
     .wmask_o                    (),
-    .intg_error_o               (),
     .wdata_o                    (sw_wdata),
     .rdata_i                    ('0),
     .rvalid_i                   (1'b0),
@@ -653,16 +648,13 @@ module flash_ctrl_ahb
     .SramDw(BusWidth),
     .ByteAccess(0),       //flash may not support byte access
     .ErrOnWrite(1),       //writes not supported
-    .EnableDataIntgPt(1),
     .SecFifoPtr(1)        // SEC_CM: FIFO.CTR.REDUN
   ) u_to_rd_fifo (
     .clk_i,
     .rst_ni,
     .ahb_i                      (ahb_win_h2d[1]),
     .ahb_o                      (ahb_win_d2h[1]),
-    .en_ifetch_i                (prim_mubi_pkg::MuBi4False),
     .req_o                      (adapter_req),
-    .req_type_o                 (),
     // if there is no valid read operation, don't hang the
     // bus, just let things normally return
     .gnt_i                      (sw_rfifo_rvalid | rd_no_op_d),
@@ -670,7 +662,6 @@ module flash_ctrl_ahb
     .addr_o                     (),
     .wmask_o                    (),
     .wdata_o                    (),
-    .intg_error_o               (adapter_fifo_err),
     .rdata_i                    (sw_rfifo_rdata),
     .rvalid_i                   (adapter_rvalid | rd_no_op_q),
     .rerror_i                   ({rd_no_op_q, 1'b0}),
@@ -1416,7 +1407,7 @@ module flash_ctrl_ahb
   // Unused TL-UL integrity error signals (bypassed in AHB configuration)
   logic unused_tl_intg_err;
   assign unused_tl_intg_err = eflash_cmd_intg_err | tl_gate_intg_err | 
-                              tl_prog_gate_intg_err | adapter_fifo_err;
+                              tl_prog_gate_intg_err;
 /*
   // add more assertions
   `ASSERT_PRIM_COUNT_ERROR_TRIGGER_ALERT(SeedCntAlertCheck_A, u_flash_hw_if.u_seed_cnt,
