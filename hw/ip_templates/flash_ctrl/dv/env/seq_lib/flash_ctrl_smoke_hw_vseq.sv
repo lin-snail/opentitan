@@ -41,7 +41,7 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
     // Memory protection regions settings. One MP region, Single Page
     flash_mp_region_cfg_t mp_region;
     bit                                 comp;
-
+    $display("jeff: flash_ctrl_smoke_hw_vseq");
     default_region_read_en    = MuBi4True;
     default_region_program_en = MuBi4True;
     default_region_erase_en   = MuBi4True;
@@ -85,19 +85,130 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
     cfg.flash_mem_bkdr_init(flash_op.partition, FlashMemInitInvalidate);
 
     `uvm_info(`gfn, $sformatf("Starting backdoor write operation with random values"), UVM_HIGH)
-    cfg.flash_mem_bkdr_write(.flash_op(flash_op), .scheme(FlashMemInitRandomize));
-
-    // Host direct read of random written value
+    cfg.flash_mem_bkdr_write(.flash_op(flash_op), .scheme(FlashMemInitRandomize));    // Host direct read of random written value
     `uvm_info(`gfn, $sformatf("Starting direct read"), UVM_HIGH)
     for (int j = 0; j < 10; j++) begin
       do_direct_read(.addr(j * 4), .mask('1), .blocking(1), .check_rdata(0), .rdata(rdata),
                      .completed(comp));
       exp_data.push_back(rdata);
-    end
-
-    // Backdoor read of random written values and comparing with previously read values
+    end    // Backdoor read of random written values and comparing with previously read values
     `uvm_info(`gfn, $sformatf("Starting backdoor read for checking data"), UVM_HIGH)
     cfg.flash_mem_bkdr_read_check(flash_op, exp_data);
+
+    //==========================================================================
+    // Controller Write (Program) Operation - Write data via flash controller
+    //==========================================================================
+    begin
+      flash_op_t ctrl_wr_op;
+      data_q_t   prog_data;
+      data_q_t   readback_data;
+
+      // Use a different address range to avoid overwriting previous test data
+      ctrl_wr_op.addr      = 'h100;  // Start at offset 0x100
+      ctrl_wr_op.op        = flash_ctrl_pkg::FlashOpProgram;
+      ctrl_wr_op.partition = FlashPartData;
+      ctrl_wr_op.num_words = 8;
+
+      `uvm_info(`gfn, $sformatf("Starting controller program operation at addr 0x%0h",
+                ctrl_wr_op.addr), UVM_HIGH)
+
+      // First erase the page before programming (flash requires erase before program)
+      begin
+        flash_op_t erase_op;
+        erase_op.addr      = ctrl_wr_op.addr;
+        erase_op.op        = flash_ctrl_pkg::FlashOpErase;
+        erase_op.partition = FlashPartData;
+        erase_op.erase_type = flash_ctrl_pkg::FlashErasePage;
+
+        `uvm_info(`gfn, $sformatf("Erasing page at addr 0x%0h before programming",
+                  erase_op.addr), UVM_HIGH)
+
+        flash_ctrl_start_op(erase_op);
+        wait_flash_op_done(.timeout_ns(cfg.seq_cfg.erase_timeout_ns));
+      end
+
+      // Generate random data to program
+      for (int i = 0; i < ctrl_wr_op.num_words; i++) begin
+        prog_data.push_back($urandom());
+      end
+
+      `uvm_info(`gfn, $sformatf("Programming %0d words to flash", ctrl_wr_op.num_words), UVM_HIGH)
+
+      // Start the program operation
+      flash_ctrl_start_op(ctrl_wr_op);
+
+      // Write data to program FIFO
+      flash_ctrl_write(prog_data, 1'b0);
+
+      // Wait for operation to complete
+      wait_flash_op_done(.timeout_ns(cfg.seq_cfg.prog_timeout_ns));
+
+      `uvm_info(`gfn, $sformatf("Controller program operation completed"), UVM_HIGH)
+
+      // Verify programmed data by reading back via controller
+      begin
+        flash_op_t verify_op;
+        verify_op.addr      = ctrl_wr_op.addr;
+        verify_op.op        = flash_ctrl_pkg::FlashOpRead;
+        verify_op.partition = FlashPartData;
+        verify_op.num_words = ctrl_wr_op.num_words;
+
+        `uvm_info(`gfn, $sformatf("Reading back programmed data for verification"), UVM_HIGH)
+
+        flash_ctrl_start_op(verify_op);
+        flash_ctrl_read(verify_op.num_words, readback_data, 1'b0);
+        wait_flash_op_done(.timeout_ns(cfg.seq_cfg.prog_timeout_ns));
+
+        // Compare programmed data with read back data
+        foreach (readback_data[i]) begin
+          if (readback_data[i] !== prog_data[i]) begin
+            `uvm_error(`gfn, $sformatf(
+              "Program verify failed at word %0d: wrote 0x%0h, read 0x%0h",
+              i, prog_data[i], readback_data[i]))
+          end else begin
+            `uvm_info(`gfn, $sformatf(
+              "Program verify passed at word %0d: 0x%0h", i, readback_data[i]), UVM_HIGH)
+          end
+        end
+      end
+    end
+
+    //==========================================================================
+    // Controller Read Operation - Read data via flash controller registers
+    //==========================================================================
+    begin
+      flash_op_t ctrl_rd_op;
+      data_q_t   ctrl_rd_data;
+
+      ctrl_rd_op.addr      = 0;
+      ctrl_rd_op.op        = flash_ctrl_pkg::FlashOpRead;
+      ctrl_rd_op.partition = FlashPartData;
+      ctrl_rd_op.num_words = 10;
+
+      `uvm_info(`gfn, $sformatf("Starting controller read operation"), UVM_HIGH)
+
+      // Perform flash controller read operation
+      flash_ctrl_start_op(ctrl_rd_op);
+
+      // Read data from read FIFO
+      flash_ctrl_read(ctrl_rd_op.num_words, ctrl_rd_data, 1'b0);
+
+      // Wait for operation to complete
+      wait_flash_op_done(.timeout_ns(cfg.seq_cfg.prog_timeout_ns));
+
+      // Compare read data with expected data
+      `uvm_info(`gfn, $sformatf("Comparing controller read data with expected data"), UVM_HIGH)
+      foreach (ctrl_rd_data[i]) begin
+        if (ctrl_rd_data[i] !== exp_data[i]) begin
+          `uvm_error(`gfn, $sformatf(
+            "Controller read data mismatch at word %0d: expected 0x%0h, got 0x%0h",
+            i, exp_data[i], ctrl_rd_data[i]))
+        end else begin
+          `uvm_info(`gfn, $sformatf(
+            "Controller read data match at word %0d: 0x%0h", i, ctrl_rd_data[i]), UVM_HIGH)
+        end
+      end
+    end
 
   endtask : body
 

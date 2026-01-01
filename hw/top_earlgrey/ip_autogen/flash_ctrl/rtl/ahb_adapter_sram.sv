@@ -15,13 +15,14 @@ module ahb_adapter_sram
   import flash_ahb_pkg::*;
   import prim_mubi_pkg::mubi4_t;
 #(
-  parameter int AHB_RSVD_WIDTH    = 12,
-  parameter int AHB_DBW           = 12,
-  parameter int AHB_TRANS_NONSEQ  = 12,
-  parameter int AHB_TRANS_SEQ     = 12,
-  parameter int AHB_AW            = 12,
-  parameter int AHB_RESP_ERROR    = 0,
-  parameter int AHB_RESP_OKAY     = 0,
+  // AHB Protocol Constants
+  parameter int AHB_DW            = 32,  // AHB data width in bits
+  parameter int AHB_DBW           = 4,   // AHB data width in bytes (AHB_DW/8)
+  parameter int AHB_TRANS_NONSEQ  = 2,   // HTRANS: Non-sequential transfer (2'b10)
+  parameter int AHB_TRANS_SEQ     = 3,   // HTRANS: Sequential transfer (2'b11)
+  parameter int AHB_AW            = 32,  // AHB address width
+  parameter int AHB_RESP_ERROR    = 1,   // HRESP: Error response
+  parameter int AHB_RESP_OKAY     = 0,   // HRESP: Okay response
   parameter int SramAw            = 12,
   parameter int SramDw            = 32, // Must be multiple of the AHB width
   parameter int Outstanding       = 1,  // Only one request is accepted

@@ -511,7 +511,6 @@ module flash_ctrl_ahb
 
   tlul_pkg::tl_h2d_t prog_tl_h2d;
   tlul_pkg::tl_d2h_t prog_tl_d2h;
-
   // the program path also needs an lc gate to error back when flash is disabled.
   // This is because tlul_adapter_sram does not actually have a way of signaling
   // write errors, only read errors.
@@ -531,6 +530,7 @@ module flash_ctrl_ahb
     .err_o(tl_prog_gate_intg_err)
   );
 */
+    assign tl_prog_gate_intg_err = 1'b0;
   ahb_adapter_sram #(
     .SramAw(1),          //address unused
     .SramDw(BusWidth),

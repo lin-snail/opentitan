@@ -255,14 +255,16 @@ class flash_ctrl_base_vseq extends cip_base_vseq #(
 
     cfg.flash_ctrl_vif.rma_req <= lc_ctrl_pkg::Off;
     cfg.flash_ctrl_vif.rma_seed <= LC_FLASH_RMA_SEED_DEFAULT;
-    //jeff otp_model();  // Start OTP Model
+    `uvm_info(`gfn, "jeff pre_start", UVM_LOW)
+    otp_model();  // Start OTP Model
     super.pre_start();
     cfg.alert_max_delay_in_ns = cfg.alert_max_delay * (cfg.clk_rst_vif.clk_period_ps / 1000.0);
 
     // Some test needs pre init states.
     // Use this option to skip waiting for buffer enable.
     if (cfg.skip_init == 0) begin
-       csr_wr(.ptr(ral.init), .value(1));
+      `uvm_info(`gfn, "jeff cfg.skip_init == 0", UVM_LOW)
+       csr_wr(.ptr(ral.init), .value(1)); //jeff: write 1 to register init
        `DV_SPINWAIT(wait(cfg.flash_ctrl_vif.rd_buf_en == 1 || cfg.skip_init_buf_en == 1);,
                     $sformatf("Timed out waiting for rd_buf_en (%0d)",
                               cfg.wait_rd_buf_en_timeout_ns),

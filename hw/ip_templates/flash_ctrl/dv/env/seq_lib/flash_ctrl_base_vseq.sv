@@ -243,7 +243,7 @@ class flash_ctrl_base_vseq extends cip_base_vseq #(
 
   virtual task pre_start();
     `uvm_create_on(callback_vseq, p_sequencer);
-
+    $display("jeff: pre_start");
     // Create key before mem init
     otp_addr_key = {$urandom, $urandom, $urandom, $urandom};
     otp_addr_rand_key = {$urandom, $urandom, $urandom, $urandom};
