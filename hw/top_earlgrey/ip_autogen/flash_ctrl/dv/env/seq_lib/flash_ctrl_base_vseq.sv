@@ -517,7 +517,9 @@ class flash_ctrl_base_vseq extends cip_base_vseq #(
     data = data | get_csr_val_with_updated_field(ral.control.partition_sel, data, partition_sel);
     data = data | get_csr_val_with_updated_field(ral.control.info_sel, data, info_sel);
     data = data | get_csr_val_with_updated_field(ral.control.num, data, flash_op.num_words - 1);
+    `uvm_info(`gfn, $sformatf("jeff: ral.control 0x%0h", data), UVM_MEDIUM)
     csr_wr(.ptr(ral.control), .value(data));
+    `uvm_info(`gfn, "jeff: ral.control done", UVM_MEDIUM)
   endtask : flash_ctrl_start_op
 
   // Program data into flash, stopping whenever full.

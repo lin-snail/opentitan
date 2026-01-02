@@ -250,7 +250,9 @@ class flash_ctrl_scoreboard #(
           void'(csr.predict(.value(item.a_data), .kind(UVM_PREDICT_WRITE), .be(item.a_mask)));
           `uvm_info(`gfn, $sformatf("SCB EXP FLASH REG: 0x%0h", csr_addr), UVM_HIGH)
           if ((csr_wr_name == "control") && cfg.scb_check) begin
+            `uvm_info(`gfn, "jeff: ral.control .backdoor(1'b1)", UVM_MEDIUM)
             csr_rd(.ptr(ral.control), .value(data), .backdoor(1'b1));
+            `uvm_info(`gfn, "jeff: csr_rd .backdoor(1'b1) done", UVM_MEDIUM)
             curr_op = get_field_val(ral.control.op, data);
             if (curr_op == 2) begin  //erase op
               erase_sel = get_field_val(ral.control.erase_sel, data);
@@ -284,10 +286,14 @@ class flash_ctrl_scoreboard #(
             end
           end
           // coverage collection
+          `uvm_info(`gfn, "jeff: coverage collection ", UVM_MEDIUM)
           case (csr_wr_name)
             "control": begin
+              `uvm_info(`gfn, "jeff: control ", UVM_MEDIUM)
               if (skip_read_check == 0) begin
-                csr_rd(.ptr(ral.control), .value(data), .backdoor(1'b1));
+                `uvm_info(`gfn, "jeff: .backdoor(1'b1) ", UVM_MEDIUM)
+                csr_rd(.ptr(ral.control), .value(data), .backdoor(1'b0));
+                `uvm_info(`gfn, "jeff: .backdoor(1'b1) done ", UVM_MEDIUM)
                 curr_op = get_field_val(ral.control.op, data);
                 erase_sel = get_field_val(ral.control.erase_sel, data);
                 part_sel = get_field_val(ral.control.partition_sel, data);
@@ -303,6 +309,7 @@ class flash_ctrl_scoreboard #(
               end
             end
             "erase_suspend": begin
+              `uvm_info(`gfn, "jeff: erase_suspend ", UVM_MEDIUM)
                csr_rd(.ptr(ral.erase_suspend), .value(data), .backdoor(1'b1));
                erase_req = get_field_val(ral.erase_suspend.req, data);
                if (cfg.en_cov) begin
@@ -312,6 +319,7 @@ class flash_ctrl_scoreboard #(
             "intr_test": begin
                bit [TL_DW-1:0] intr_en = `gmv(ral.intr_enable);
                bit [NumFlashCtrlIntr-1:0] intr_exp = `gmv(ral.intr_state);
+               `uvm_info(`gfn, "jeff: intr_test ", UVM_MEDIUM)
                intr_exp |= item.a_data;
                foreach (intr_exp[i]) begin
                   if (cfg.en_cov) begin
@@ -324,6 +332,7 @@ class flash_ctrl_scoreboard #(
                                          csr.get_full_name()),UVM_HIGH)
             end
           endcase
+          `uvm_info(`gfn, "jeff: coverage collection done", UVM_MEDIUM)
         end
       end
 

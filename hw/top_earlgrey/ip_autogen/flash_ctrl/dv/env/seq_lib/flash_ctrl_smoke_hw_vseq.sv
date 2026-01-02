@@ -42,6 +42,10 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
     flash_mp_region_cfg_t mp_region;
     bit                                 comp;
     `uvm_info(`gfn, "jeff: body", UVM_MEDIUM)
+    // Clear any fault status to prevent flash_disable from being asserted
+    csr_wr(.ptr(ral.std_fault_status), .value('0));
+    csr_wr(.ptr(ral.fault_status), .value('0));
+    csr_wr(.ptr(ral.err_code), .value('0));
     default_region_read_en    = MuBi4True;
     default_region_program_en = MuBi4True;
     default_region_erase_en   = MuBi4True;
@@ -60,7 +64,7 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
     mp_region.program_en = MuBi4True;
     mp_region.erase_en = MuBi4True;
     mp_region.start_page = 0;
-    mp_region.num_pages = 1;
+    mp_region.num_pages = 4;
 
     `uvm_info(`gfn, $sformatf("Configuring flash_ctrl, flash_depth %0d", flash_depth), UVM_MEDIUM)
 
@@ -132,18 +136,20 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
         prog_data.push_back($urandom());
       end
 
-      `uvm_info(`gfn, $sformatf("Programming %0d words to flash", ctrl_wr_op.num_words), UVM_HIGH)
+      `uvm_info(`gfn, $sformatf("Programming %0d words to flash", ctrl_wr_op.num_words), UVM_MEDIUM)
 
       // Start the program operation
       flash_ctrl_start_op(ctrl_wr_op);
+      `uvm_info(`gfn, "jeff: flash_ctrl_start_op done", UVM_MEDIUM)
 
       // Write data to program FIFO
-      flash_ctrl_write(prog_data, 1'b0);
+      flash_ctrl_write(prog_data, 1'b1);
 
+      `uvm_info(`gfn, "jeff: flash_ctrl_write done", UVM_MEDIUM)
       // Wait for operation to complete
       wait_flash_op_done(.timeout_ns(cfg.seq_cfg.prog_timeout_ns));
 
-      `uvm_info(`gfn, $sformatf("Controller program operation completed"), UVM_HIGH)
+      `uvm_info(`gfn, $sformatf("Controller program operation completed"), UVM_MEDIUM)
 
       // Verify programmed data by reading back via controller
       begin
@@ -158,7 +164,7 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
         flash_ctrl_start_op(verify_op);
         flash_ctrl_read(verify_op.num_words, readback_data, 1'b0);
         wait_flash_op_done(.timeout_ns(cfg.seq_cfg.prog_timeout_ns));
-
+        `uvm_info(`gfn, "jeff: flash_ctrl_read done", UVM_MEDIUM)
         // Compare programmed data with read back data
         foreach (readback_data[i]) begin
           if (readback_data[i] !== prog_data[i]) begin

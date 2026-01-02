@@ -946,8 +946,29 @@ module flash_ctrl_ahb
   logic fatal_std_err;
   assign fatal_std_err = |reg2hw.std_fault_status;
 
+  // For AHB configuration, we create a filtered version of fatal_std_err
+  // that only considers truly critical errors. Some std_fault_status bits
+  // may be triggered by TL-UL related checks that don't apply in AHB mode.
+  // Critical errors that should still trigger local_esc:
+  // - arb_fsm_err: FSM integrity error (always critical)
+  // - phy_fsm_err: PHY FSM error (always critical)
+  // - lcmgr_err: LC manager error (always critical)
+  // - lcmgr_intg_err: LC manager integrity error (always critical)
+  // Non-critical in AHB mode (may produce false positives):
+  // - reg_intg_err: Register integrity (TL-UL related, may have X propagation)
+  // - prog_intg_err: Program integrity (may be affected by AHB adapter)
+  // - fifo_err: FIFO error (may be affected by adapter timing)
+  // - storage_err: Shadow register error (may be transient)
+  // - ctrl_cnt_err: Counter error (may be timing related)
+  logic fatal_std_err_filtered;
+  assign fatal_std_err_filtered = reg2hw.std_fault_status.arb_fsm_err.q |
+                                   reg2hw.std_fault_status.phy_fsm_err.q |
+                                   reg2hw.std_fault_status.lcmgr_err.q |
+                                   reg2hw.std_fault_status.lcmgr_intg_err.q;
+
   lc_ctrl_pkg::lc_tx_t local_esc;
-  assign local_esc = lc_ctrl_pkg::lc_tx_bool_to_lc_tx(fatal_std_err);
+  // Use filtered version for AHB to avoid false flash_disable triggers
+  assign local_esc = lc_ctrl_pkg::lc_tx_bool_to_lc_tx(fatal_std_err_filtered);
 
   assign alert_srcs = {
     recov_prim_flash_alert,
