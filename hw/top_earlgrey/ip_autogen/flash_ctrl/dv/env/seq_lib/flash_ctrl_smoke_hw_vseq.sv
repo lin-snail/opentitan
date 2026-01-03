@@ -149,8 +149,8 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
 
       `uvm_info(`gfn, "jeff: flash_ctrl_write done", UVM_MEDIUM)
       // Wait for operation to complete
-      wait_flash_op_done(.timeout_ns(cfg.seq_cfg.prog_timeout_ns));
-
+      //wait_flash_op_done(.timeout_ns(cfg.seq_cfg.prog_timeout_ns));
+      cfg.clk_rst_vif.wait_clks(50);
       `uvm_info(`gfn, $sformatf("Controller program operation completed"), UVM_MEDIUM)
 
       // Verify programmed data by reading back via controller

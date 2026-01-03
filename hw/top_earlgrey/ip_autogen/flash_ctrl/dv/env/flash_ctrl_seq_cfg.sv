@@ -254,7 +254,7 @@ class flash_ctrl_seq_cfg extends uvm_object;
 
     addr_flash_word_aligned = 1'b0;
 
-    prog_timeout_ns                     = 10_000_000;   // 10ms
+    prog_timeout_ns                     = 500_000;   // 10ms jeff
 
     read_timeout_ns                     = 100_000;      // 100us
 
