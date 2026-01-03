@@ -72,25 +72,47 @@ module ahb_socket_1n
   // AHB Pipeline Control
   // ===========================================================================
   // AHB address phase detection: valid when selected, non-idle transfer, ready
+  // Use rsp_hready (our hreadyout) instead of ahb_h2d_i.hready for internal logic
+  // because we control when transactions complete
   wire ahb_addr_phase = ahb_h2d_i.hsel & 
                         ahb_h2d_i.htrans[1] & 
-                        ahb_h2d_i.hready;
+                        rsp_hready;
 
   // Pipeline registers for device select
   // Latch dev_select during address phase, use during data phase
+  //
+  // Key insight: data_phase_q tracks whether we have an active transaction
+  // waiting for a response. It should:
+  //   - Set to 1 when we see an address phase (new transaction starting)
+  //   - Clear to 0 when slave completes (hreadyout=1) and no new transaction
+  //
+  // Important: We must clear data_phase_q when the slave is done, even if
+  // there's no new request. Otherwise hready stays gated by slave forever.
+  // Check if there's a new address phase request
+  // Note: ahb_addr_phase uses rsp_hready, so it's only valid when we're ready
+  wire new_addr_phase = ahb_h2d_i.hsel & ahb_h2d_i.htrans[1] & rsp_hready;
+
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
       dev_select_q <= '0;
       data_phase_q <= 1'b0;
-    end else if (rsp_hready) begin
-      if (ahb_addr_phase) begin
-        // Address phase: capture device select for upcoming data phase
-        dev_select_q <= dev_select_i;
-        data_phase_q <= 1'b1;
-      end else begin
-        // No new transaction, clear data phase
-        data_phase_q <= 1'b0;
+    end else begin
+
+      
+      if (rsp_hready) begin
+        // We're ready (either idle or just completing a transaction)
+        if (new_addr_phase) begin
+          // New transaction starting - capture device select
+          dev_select_q <= dev_select_i;
+          data_phase_q <= 1'b1;
+        end else begin
+          // No new transaction - clear data phase
+          // This is critical: when slave completes and no new request,
+          // we must clear data_phase_q so hready stays high
+          data_phase_q <= 1'b0;
+        end
       end
+      // When rsp_hready=0 (slave busy), keep current state
     end
   end
 
@@ -164,8 +186,10 @@ module ahb_socket_1n
     rsp_hready = 1'b1;
     rsp_hresp  = 1'b0;
 
-    if (dev_sel_valid) begin
-      // Route response from selected slave
+    // Only use slave's hreadyout when we have an active data phase
+    // Otherwise, keep hready=1 so new transactions can start
+    if (data_phase_q && dev_sel_valid) begin
+      // Route response from selected slave during active data phase
       for (int i = 0; i < N; i++) begin
         if (dev_sel_onehot[i]) begin
           rsp_hrdata = ahb_d2h_i[i].hrdata;
@@ -173,12 +197,13 @@ module ahb_socket_1n
           rsp_hresp  = ahb_d2h_i[i].hresp;
         end
       end
-    end else if (HasErrResp) begin
-      // Invalid device select - return error
+    end else if (data_phase_q && !dev_sel_valid && HasErrResp) begin
+      // Invalid device select during data phase - return error
       rsp_hrdata = err_hrdata;
       rsp_hready = err_hready;
       rsp_hresp  = err_hresp;
     end
+    // else: no active data phase, keep defaults (hready=1)
   end
 
   // ===========================================================================

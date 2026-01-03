@@ -7,8 +7,9 @@
 /**
  * AHB-Lite adapter for Register interface
  *
- * NOTE: This is a stripped-down version of the original tlul_adapter_reg
- * that removes TL-UL and exposes a simple AHB-Lite host interface instead.
+ * NOTE: This is a simplified version based on crc_a_ahbslv_interface.v
+ * The slave always returns hreadyout=1 (no wait states).
+ * Address and control signals are registered to align with data phase.
  */
 
 module ahb_adapter_reg
@@ -42,166 +43,137 @@ module ahb_adapter_reg
   `ASSERT_INIT(AllowedLatency_A, AccessLatency inside {0, 1})
 
   //==========================
-  // AHB → REG 状态机
+  // AHB → REG Interface (based on crc_a_ahbslv_interface.v)
   //==========================
-  // AHB protocol timing:
-  // - Address phase: haddr, hwrite, htrans, hsize are valid
-  // - Data phase (next cycle): hwdata is valid for writes, hrdata is driven for reads
-  //
-  // State machine:
-  // AHB_IDLE: Wait for address phase
-  // AHB_DATA: Data phase - sample hwdata for writes, issue reg access
-  // AHB_RESP: Wait for register response (if busy)
-  typedef enum logic [1:0] {
-    AHB_IDLE,
-    AHB_DATA,
-    AHB_RESP
-  } ahb_state_e;
+  // Transfer request: valid when selected, NONSEQ/SEQ, and previous transfer done
+  wire trans_req = ahb_i.hready & ahb_i.hsel & ahb_i.htrans[1];
+  
+  // Read/Write request detection (address phase)
+  wire ahb_read_req  = trans_req & (~ahb_i.hwrite);
+  wire ahb_write_req = trans_req & ahb_i.hwrite;
 
-  ahb_state_e ahb_state_q, ahb_state_d;
-
-  logic              ahb_req_is_write_q, ahb_req_is_write_d;
-  logic [RegAw-1:0]  ahb_addr_q,  ahb_addr_d;
-  logic [RegDw-1:0]  ahb_wdata_q, ahb_wdata_d;
-  logic [RegBw-1:0]  ahb_be_q,    ahb_be_d;
-
-  // Simple request detect: selected, valid NONSEQ/SEQ, ready high
-  wire ahb_req = ahb_i.hsel & ahb_i.hready & ahb_i.htrans[1];
-
-  // Address decode: word-aligned, take only lower RegAw bits (matches TL-UL adapter behavior)
-  // Use [RegAw-1:2] bits and append 2'b00 for word alignment
-  wire [RegAw-1:0] ahb_addr_word;
-  if (RegAw <= 2) begin : gen_only_one_reg
-    assign ahb_addr_word = '0;
-  end else begin : gen_more_regs
-    assign ahb_addr_word = {ahb_i.haddr[RegAw-1:2], 2'b00};
-  end
-
-  // Byte enables from hsize, simple example (you can refine per spec)
-  function automatic [RegBw-1:0] ahb_size_to_be(input [2:0] hsize, input [RegAw-1:0] addr);
-    logic [RegBw-1:0] be;
-    be = '0;
-    case (hsize[1:0])
-      2'b00: be[addr[1:0]] = 1'b1;           // byte
-      2'b01: be[{addr[1],1'b0} +: 2] = 2'h3; // half-word
-      default: be = {RegBw{1'b1}};           // word or larger
-    endcase
-    return be;
-  endfunction
-
-  // State flop
+  //==========================
+  // Address Register
+  //==========================
+  // Register address to align with data phase
+  logic [RegAw-1:0] addr_reg;
+  
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
-      ahb_state_q        <= AHB_IDLE;
-      ahb_req_is_write_q <= 1'b0;
-      ahb_addr_q         <= '0;
-      ahb_wdata_q        <= '0;
-      ahb_be_q           <= '0;
-    end else begin
-      ahb_state_q        <= ahb_state_d;
-      ahb_req_is_write_q <= ahb_req_is_write_d;
-      ahb_addr_q         <= ahb_addr_d;
-      ahb_wdata_q        <= ahb_wdata_d;
-      ahb_be_q           <= ahb_be_d;
+      addr_reg <= '0;
+    end else if (trans_req) begin
+      // Word-aligned address
+      if (RegAw <= 2) begin
+        addr_reg <= '0;
+      end else begin
+        addr_reg <= {ahb_i.haddr[RegAw-1:2], 2'b00};
+      end
     end
   end
 
-  // Default register-side outputs
+  //==========================
+  // Read Enable - Single-cycle pulse generation
+  //==========================
+  // Generate a pulse that is high for exactly one cycle in the data phase.
+  // Delay the read request by one cycle, then use edge detection.
+  logic read_req_d1;
+  logic read_req_d2;
+  
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      read_req_d1 <= 1'b0;
+      read_req_d2 <= 1'b0;
+    end else begin
+      read_req_d1 <= ahb_read_req;
+      read_req_d2 <= read_req_d1;
+    end
+  end
+  
+  // Single-cycle pulse: high when d1 is high and d2 is low (rising edge of d1)
+  logic read_en_reg;
+  assign read_en_reg = read_req_d1 & ~read_req_d2;
+
+  //==========================
+  // Write Enable - Single-cycle pulse generation
+  //==========================
+  logic write_req_d1;
+  logic write_req_d2;
+  
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      write_req_d1 <= 1'b0;
+      write_req_d2 <= 1'b0;
+    end else begin
+      write_req_d1 <= ahb_write_req;
+      write_req_d2 <= write_req_d1;
+    end
+  end
+  
+  logic write_en_reg;
+  assign write_en_reg = write_req_d1 & ~write_req_d2;
+
+  //==========================
+  // Byte Strobe Generation
+  //==========================
+  logic [RegBw-1:0] byte_strobe_nxt;
+  logic [RegBw-1:0] byte_strobe_reg;
+  
+  // Combinational: generate byte strobe from hsize and haddr
   always_comb begin
-    // Default: no reg access
-    we_o    = 1'b0;
-    re_o    = 1'b0;
-    addr_o  = '0;
-    wdata_o = '0;
-    be_o    = '0;
-
-    ahb_state_d        = ahb_state_q;
-    ahb_req_is_write_d = ahb_req_is_write_q;
-    ahb_addr_d         = ahb_addr_q;
-    ahb_wdata_d        = ahb_wdata_q;
-    ahb_be_d           = ahb_be_q;
-
-    // Default AHB response
-    ahb_o.hreadyout = 1'b1;  // Default ready
-    ahb_o.hresp     = 1'b0;
-    ahb_o.hrdata    = '0;
-
-    unique case (ahb_state_q)
-      AHB_IDLE: begin
-        // Idle: wait for address phase
-        ahb_o.hreadyout = 1'b1;  // Ready to accept new transaction
-        if (ahb_req) begin
-          // Address phase: capture address and control signals
-          // hwdata is NOT valid yet - it will be valid next cycle
-          ahb_req_is_write_d = ahb_i.hwrite;
-          ahb_addr_d         = ahb_addr_word;
-          ahb_be_d           = ahb_size_to_be(ahb_i.hsize, ahb_addr_word);
-          ahb_state_d        = AHB_DATA;
+    byte_strobe_nxt = '0;
+    case (ahb_i.hsize[1:0])
+      2'b00: begin  // Byte
+        case (ahb_i.haddr[1:0])
+          2'b00: byte_strobe_nxt = 4'b0001;
+          2'b01: byte_strobe_nxt = 4'b0010;
+          2'b10: byte_strobe_nxt = 4'b0100;
+          2'b11: byte_strobe_nxt = 4'b1000;
+          default: byte_strobe_nxt = 4'b1111;
+        endcase
+      end
+      2'b01: begin  // Half-word
+        if (ahb_i.haddr[1]) begin
+          byte_strobe_nxt = 4'b1100;
+        end else begin
+          byte_strobe_nxt = 4'b0011;
         end
       end
-
-      AHB_DATA: begin
-        // Data phase: hwdata is now valid for writes
-        // Sample hwdata and issue register access
-        ahb_wdata_d = ahb_i.hwdata;  // Sample write data NOW (data phase)
-        
-        // Drive register interface
-        addr_o  = ahb_addr_q;
-        wdata_o = ahb_i.hwdata;  // Use current hwdata directly for writes
-        be_o    = ahb_be_q;
-
-        if (ahb_req_is_write_q) begin
-          we_o = ~busy_i;
-        end else begin
-          re_o = ~busy_i;
-        end
-
-        if (!busy_i) begin
-          // Operation completed immediately
-          if (!ahb_req_is_write_q) begin
-            ahb_o.hrdata = rdata_i;
-          end
-          ahb_o.hresp     = error_i;
-          ahb_o.hreadyout = 1'b1;
-          ahb_state_d     = AHB_IDLE;
-        end else begin
-          // Need to wait for register to be ready
-          ahb_o.hreadyout = 1'b0;
-          ahb_state_d     = AHB_RESP;
-        end
-      end
-
-      AHB_RESP: begin
-        // Waiting for register response
-        addr_o  = ahb_addr_q;
-        wdata_o = ahb_wdata_q;  // Use latched data
-        be_o    = ahb_be_q;
-
-        if (ahb_req_is_write_q) begin
-          we_o = ~busy_i;
-        end else begin
-          re_o = ~busy_i;
-        end
-
-        if (!busy_i) begin
-          // Operation completed
-          if (!ahb_req_is_write_q) begin
-            ahb_o.hrdata = rdata_i;
-          end
-          ahb_o.hresp     = error_i;
-          ahb_o.hreadyout = 1'b1;
-          ahb_state_d     = AHB_IDLE;
-        end else begin
-          ahb_o.hreadyout = 1'b0;
-        end
-      end
-
-      default: begin
-        ahb_state_d     = AHB_IDLE;
-        ahb_o.hreadyout = 1'b1;
+      default: begin  // Word or larger
+        byte_strobe_nxt = 4'b1111;
       end
     endcase
   end
+  
+  // Register byte strobe
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      byte_strobe_reg <= '0;
+    end else if (trans_req) begin
+      byte_strobe_reg <= byte_strobe_nxt;
+    end
+  end
+
+  //==========================
+  // Output Assignments
+  //==========================
+  // Register interface outputs
+  assign addr_o  = addr_reg;
+  assign re_o    = read_en_reg;
+  assign we_o    = write_en_reg;
+  assign wdata_o = ahb_i.hwdata;  // Direct connection, data aligned with registered enables
+  assign be_o    = byte_strobe_reg;
+
+  // AHB response - slave always ready, no wait states
+  assign ahb_o.hreadyout = 1'b1;
+  assign ahb_o.hresp     = 1'b0;  // Always OKAY
+  assign ahb_o.hrdata    = rdata_i;
+
+  // Note: busy_i and error_i are not used in this simplified implementation
+  // If wait states are needed, a state machine approach would be required
+  logic unused_busy;
+  logic unused_error;
+  assign unused_busy = busy_i;
+  assign unused_error = error_i;
 
   // Keep original width assertion
   `ASSERT_INIT(MatchedWidthAssert, RegDw == top_pkg::TL_DW)

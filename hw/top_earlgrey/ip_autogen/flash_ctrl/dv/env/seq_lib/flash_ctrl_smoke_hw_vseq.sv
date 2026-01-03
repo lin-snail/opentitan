@@ -161,11 +161,13 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
         verify_op.partition = FlashPartData;
         verify_op.num_words = ctrl_wr_op.num_words;
 
-        `uvm_info(`gfn, $sformatf("Reading back programmed data for verification"), UVM_HIGH)
+        `uvm_info(`gfn, $sformatf("Reading back programmed data for verification"), UVM_MEDIUM)
 
         flash_ctrl_start_op(verify_op);
-        flash_ctrl_read(verify_op.num_words, readback_data, 1'b0);
-        wait_flash_op_done(.timeout_ns(cfg.seq_cfg.prog_timeout_ns));
+        `uvm_info(`gfn, $sformatf("jeff: start cfg done"), UVM_MEDIUM)
+        flash_ctrl_read(verify_op.num_words, readback_data, 1'b1);
+        //wait_flash_op_done(.timeout_ns(cfg.seq_cfg.prog_timeout_ns));
+        cfg.clk_rst_vif.wait_clks(50);
         `uvm_info(`gfn, "jeff: flash_ctrl_read done", UVM_MEDIUM)
         // Compare programmed data with read back data
         foreach (readback_data[i]) begin

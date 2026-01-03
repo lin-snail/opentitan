@@ -257,8 +257,9 @@ module ahb_adapter_sram
       pending_size_q  <= '0;
       pending_error_q <= 1'b0;
     end else begin
-      if (state_q == ST_IDLE && addr_phase_valid_q && !addr_phase_error_q && 
-          !gnt_i && reqfifo_wready && sramreqfifo_wready) begin
+      // Capture pending request when entering ST_WAIT_GNT state
+      // This happens when we have a valid request but can't get grant
+      if (state_q == ST_IDLE && state_d == ST_WAIT_GNT) begin
         // Capture the request when we can't get grant immediately
         pending_req_q   <= 1'b1;
         pending_write_q <= addr_phase_write_q;
@@ -316,49 +317,29 @@ module ahb_adapter_sram
   // ===========================================================================
   // HREADYOUT Generation - KEY LOGIC
   // ===========================================================================
-  // hreadyout should be LOW when:
-  // 1. We have a valid data phase request that cannot be serviced
-  // 2. We are waiting for grant or response
+  // Use simpler logic similar to ip_templates version:
+  // hreadyout = (gnt_i | missed_err_gnt | ~addr_phase_valid_q) & reqfifo_wready & sramreqfifo_wready
   //
-  // hreadyout should be HIGH when:
-  // 1. No valid request pending
-  // 2. Request is an error (will be handled without SRAM access)
-  // 3. Request got granted and is a write (completes immediately)
-  // 4. Request got response (for reads)
+  // This ensures that:
+  // 1. When no active request (addr_phase_valid_q=0), hreadyout=1
+  // 2. When request gets grant, hreadyout depends on FIFOs
+  // 3. When waiting for grant, hreadyout=0 (because gnt_i=0 and addr_phase_valid_q=1)
   
-  always_comb begin
-    hreadyout = 1'b1;  // Default ready
-    
-    unique case (state_q)
-      ST_IDLE: begin
-        if (addr_phase_valid_q) begin
-          if (addr_phase_error_q) begin
-            // Error case - complete immediately if reqfifo has space
-            hreadyout = reqfifo_wready;
-          end else if (addr_phase_write_q) begin
-            // Write request - need grant to complete
-            // Accept the AHB transaction but hold if no grant
-            hreadyout = gnt_i & reqfifo_wready & sramreqfifo_wready;
-          end else begin
-            // Read request - need grant to start
-            hreadyout = gnt_i & reqfifo_wready & sramreqfifo_wready;
-          end
-        end
-      end
-
-      ST_WAIT_GNT: begin
-        // Waiting for grant - keep bus held
-        hreadyout = 1'b0;
-      end
-
-      ST_WAIT_RSP: begin
-        // Waiting for read response - keep bus held
-        hreadyout = rvalid_i & rspfifo_wready;
-      end
-
-      default: hreadyout = 1'b1;
-    endcase
+  // Track error grant miss (when error occurs but hreadyout was 0)
+  logic missed_err_gnt_d, missed_err_gnt_q;
+  assign missed_err_gnt_d = addr_phase_error_q & addr_phase_valid_q & ~hreadyout;
+  
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      missed_err_gnt_q <= 1'b0;
+    end else begin
+      missed_err_gnt_q <= missed_err_gnt_d;
+    end
   end
+  
+  // Simple hreadyout logic
+  assign hreadyout = (gnt_i | missed_err_gnt_q | ~addr_phase_valid_q) & 
+                     reqfifo_wready & sramreqfifo_wready;
 
   // ===========================================================================
   // SRAM Interface
