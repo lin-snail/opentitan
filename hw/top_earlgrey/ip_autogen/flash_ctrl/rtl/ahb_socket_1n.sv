@@ -2,69 +2,135 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 //
-// AHB-Lite socket 1:N module
+// AHB-Lite Socket 1:N Module
 //
-// configuration settings
-//   device_count: parameter N (default 4)
+// This module routes requests from a single AHB master to one of N AHB slaves
+// based on the dev_select_i signal. If dev_select_i encodes an illegal value,
+// this module returns an ERROR response.
 //
-// Requests from a single AHB master are steered to one of N AHB slaves
-// using dev_select_i. If dev_select_i encodes an illegal value and such
-// value is representable, this module returns an ERROR response.
+// AHB Pipeline Handling:
+//   AHB is a pipelined protocol with address phase followed by data phase.
+//   Since dev_select_i is derived from haddr (which changes every cycle),
+//   this module latches the device select during address phase and maintains
+//   it throughout the data phase to ensure correct routing.
 
 `include "prim_assert.sv"
-import flash_ahb_pkg::*;
 
-module ahb_socket_1n #(
-  parameter int unsigned  N            = 3,
-  parameter bit           ExplicitErrs = 1'b1,
-
-  // The width of dev_select_i. We must be able to select any of the N devices
-  // (i.e. values 0..N-1). If ExplicitErrs is set, we also need to be able to
-  // represent N.
-  localparam int unsigned NWD = $clog2(ExplicitErrs ? N+1 : N)
+module ahb_socket_1n
+  import flash_ahb_pkg::*;
+#(
+  parameter int unsigned N            = 3,
+  parameter bit          ExplicitErrs = 1'b1,
+  // Device select width - must represent 0..N-1, plus N if ExplicitErrs is set
+  localparam int unsigned NWD = $clog2(ExplicitErrs ? N + 1 : N)
 ) (
-  // 使用 flash_ahb_pkg.sv 中的 AHB interface
-  // master 侧：单个 AHB 主机
-  input  logic                 clk_i,
-  input  logic                 rst_ni,
+  input  logic             clk_i,
+  input  logic             rst_ni,
 
-  // master interface（modport 名称根据 flash_ahb_pkg.sv 实际定义调整）
-  input  ahb_h2d_t            ahb_h2d_i,
-  output ahb_d2h_t            ahb_d2h_o,
-  output ahb_h2d_t            ahb_h2d_o [N],
-  input  ahb_d2h_t            ahb_d2h_i [N],
+  // AHB Master Interface (upstream)
+  input  ahb_h2d_t         ahb_h2d_i,
+  output ahb_d2h_t         ahb_d2h_o,
 
-  // device select
-  input  logic [NWD-1:0]       dev_select_i
+  // AHB Slave Interfaces (downstream)
+  output ahb_h2d_t         ahb_h2d_o [N],
+  input  ahb_d2h_t         ahb_d2h_i [N],
+
+  // Device select from address decoder
+  input  logic [NWD-1:0]   dev_select_i
 );
 
-  `ASSERT_INIT(maxN, N < 64)
+  // ===========================================================================
+  // Parameter Validation
+  // ===========================================================================
+  `ASSERT_INIT(MaxDevices_A, N < 64)
 
-  // decode device select
-  logic [N-1:0] dev_sel_onehot;
-  logic         sel_is_valid;
+  localparam bit HasErrResp = ($clog2(N + 1) <= NWD);
 
-  always_comb begin
-    dev_sel_onehot = '0;
-    sel_is_valid   = 1'b0;
-    for (int i = 0; i < N; i++) begin
-      if (dev_select_i == NWD'(i)) begin
-        dev_sel_onehot[i] = 1'b1;
-        sel_is_valid      = 1'b1;
+  // ===========================================================================
+  // Signal Declarations
+  // ===========================================================================
+  
+  // Response mux outputs (forward declared for sequential logic)
+  logic [31:0] rsp_hrdata;
+  logic        rsp_hready;
+  logic        rsp_hresp;
+
+  // Device select pipeline registers
+  logic [NWD-1:0] dev_select_q;
+  logic           data_phase_q;
+
+  // Decoded device select
+  logic [N-1:0]   dev_sel_onehot;
+  logic           dev_sel_valid;
+
+  // Error response signals
+  logic [31:0]    err_hrdata;
+  logic           err_hready;
+  logic           err_hresp;
+
+  // ===========================================================================
+  // AHB Pipeline Control
+  // ===========================================================================
+  // AHB address phase detection: valid when selected, non-idle transfer, ready
+  wire ahb_addr_phase = ahb_h2d_i.hsel & 
+                        ahb_h2d_i.htrans[1] & 
+                        ahb_h2d_i.hready;
+
+  // Pipeline registers for device select
+  // Latch dev_select during address phase, use during data phase
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      dev_select_q <= '0;
+      data_phase_q <= 1'b0;
+    end else if (rsp_hready) begin
+      if (ahb_addr_phase) begin
+        // Address phase: capture device select for upcoming data phase
+        dev_select_q <= dev_select_i;
+        data_phase_q <= 1'b1;
+      end else begin
+        // No new transaction, clear data phase
+        data_phase_q <= 1'b0;
       end
     end
   end
 
-  // determine if we use explicit error responder
-  localparam bit HasErrResp = ($clog2(N+1) <= NWD);
+  // Effective device select: use latched value during data phase
+  wire [NWD-1:0] eff_dev_select = data_phase_q ? dev_select_q : dev_select_i;
 
-  // ---------------------------------------------------------------------------
-  // Drive slave side
-  // ---------------------------------------------------------------------------
+  // ===========================================================================
+  // Device Select Decoder (for response mux)
+  // ===========================================================================
+  // This uses eff_dev_select which is the latched value during data phase
+  // to route the response from the correct slave back to the master
+  always_comb begin
+    dev_sel_onehot = '0;
+    dev_sel_valid  = 1'b0;
+    
+    for (int i = 0; i < N; i++) begin
+      if (eff_dev_select == NWD'(i)) begin
+        dev_sel_onehot[i] = 1'b1;
+        dev_sel_valid     = 1'b1;
+      end
+    end
+  end
 
-  for (genvar i = 0; i < N; i++) begin : gen_ahb_out
-    // HSEL 由本模块根据 dev_select_i 决定，不从 master 直接透传
-    assign ahb_h2d_o[i].hsel      = ahb_h2d_i.hsel & dev_sel_onehot[i];
+  // ===========================================================================
+  // Downstream Interface (to Slaves)
+  // ===========================================================================
+  // Address phase device select (based on current address decode)
+  logic [N-1:0] addr_phase_sel_onehot;
+  always_comb begin
+    addr_phase_sel_onehot = '0;
+    for (int i = 0; i < N; i++) begin
+      if (dev_select_i == NWD'(i)) begin
+        addr_phase_sel_onehot[i] = 1'b1;
+      end
+    end
+  end
+
+  for (genvar i = 0; i < N; i++) begin : gen_slave_ports
+    // Address phase signals use current dev_select_i (not latched)
+    assign ahb_h2d_o[i].hsel      = ahb_h2d_i.hsel & addr_phase_sel_onehot[i];
     assign ahb_h2d_o[i].haddr     = ahb_h2d_i.haddr;
     assign ahb_h2d_o[i].htrans    = ahb_h2d_i.htrans;
     assign ahb_h2d_o[i].hwrite    = ahb_h2d_i.hwrite;
@@ -73,64 +139,53 @@ module ahb_socket_1n #(
     assign ahb_h2d_o[i].hprot     = ahb_h2d_i.hprot;
     assign ahb_h2d_o[i].hwdata    = ahb_h2d_i.hwdata;
     assign ahb_h2d_o[i].hmastlock = ahb_h2d_i.hmastlock;
-    assign ahb_h2d_o[i].hready    = ahb_h2d_i.hready;
+    assign ahb_h2d_o[i].hready    = rsp_hready;
   end
 
-  // ---------------------------------------------------------------------------
-  // Error responder
-  // ---------------------------------------------------------------------------
+  // ===========================================================================
+  // Error Responder
+  // ===========================================================================
+  if (HasErrResp) begin : gen_err_resp
+    assign err_hready = 1'b1;
+    assign err_hresp  = 1'b1;  // ERROR response
+    assign err_hrdata = '0;
+  end else begin : gen_no_err_resp
+    assign err_hready = 1'b1;
+    assign err_hresp  = 1'b0;  // OKAY response
+    assign err_hrdata = '0;
+  end
 
-  logic [32-1:0] err_HRDATA;
-  logic                      err_HREADYOUT;
-  logic                      err_HRESP;
-
-  generate
-    if (HasErrResp) begin : gen_err_slave
-      // 简单组合错误应答：当 dev_select_i 非法时使用
-      always_comb begin
-        err_HREADYOUT = 1'b1;
-        err_HRESP     = 1'b1;
-        err_HRDATA    = '0;
-      end
-    end else begin : gen_no_err_slave
-      assign err_HREADYOUT = 1'b1;
-      assign err_HRESP     = 1'b0;
-      assign err_HRDATA    = '0;
-    end
-  endgenerate
-
-  // ---------------------------------------------------------------------------
-  // Return path mux
-  // ---------------------------------------------------------------------------
-
-  logic [32-1:0] mux_HRDATA;
-  logic                      mux_HREADY;
-  logic                      mux_HRESP;
-
+  // ===========================================================================
+  // Response Multiplexer
+  // ===========================================================================
   always_comb begin
-    mux_HRDATA = '0;
-    mux_HREADY = 1'b1;
-    mux_HRESP  = 1'b0;
+    // Default: ready with no error
+    rsp_hrdata = '0;
+    rsp_hready = 1'b1;
+    rsp_hresp  = 1'b0;
 
-    if (sel_is_valid) begin
-      // 从选中的 slave interface 取回响应
+    if (dev_sel_valid) begin
+      // Route response from selected slave
       for (int i = 0; i < N; i++) begin
         if (dev_sel_onehot[i]) begin
-          mux_HRDATA = ahb_d2h_i[i].hrdata;
-          mux_HREADY = ahb_d2h_i[i].hreadyout;
-          mux_HRESP  = ahb_d2h_i[i].hresp;
+          rsp_hrdata = ahb_d2h_i[i].hrdata;
+          rsp_hready = ahb_d2h_i[i].hreadyout;
+          rsp_hresp  = ahb_d2h_i[i].hresp;
         end
       end
     end else if (HasErrResp) begin
-      mux_HRDATA = err_HRDATA;
-      mux_HREADY = err_HREADYOUT;
-      mux_HRESP  = err_HRESP;
+      // Invalid device select - return error
+      rsp_hrdata = err_hrdata;
+      rsp_hready = err_hready;
+      rsp_hresp  = err_hresp;
     end
   end
 
-  // 将多路复用结果返回给 master interface
-  assign ahb_d2h_o.hrdata    = mux_HRDATA;
-  assign ahb_d2h_o.hreadyout = mux_HREADY;
-  assign ahb_d2h_o.hresp     = mux_HRESP;
+  // ===========================================================================
+  // Upstream Interface (to Master)
+  // ===========================================================================
+  assign ahb_d2h_o.hrdata    = rsp_hrdata;
+  assign ahb_d2h_o.hreadyout = rsp_hready;
+  assign ahb_d2h_o.hresp     = rsp_hresp;
 
-endmodule
+endmodule : ahb_socket_1n

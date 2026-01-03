@@ -94,8 +94,24 @@ module tlul_to_ahb_adapter
     // Output assignments
     tl_o = tl_resp;
     
+    // AHB output - drive during WaitAhb state
+    // For writes: address phase is in WaitAhb, data phase hwdata is sampled in same cycle
+    // For reads: address phase is in WaitAhb, data returns in same cycle via hreadyout
     if (state_q == WaitAhb) begin
       ahb_o = ahb_cmd;
+    end else if (state_q == Idle && tl_i.a_valid && tl_resp.a_ready) begin
+      // Drive AHB signals immediately when accepting TL transaction
+      // This ensures address phase signals are valid at the rising edge
+      ahb_o.hsel      = 1'b1;
+      ahb_o.htrans    = 2'b10;  // NONSEQ
+      ahb_o.hwrite    = (tl_i.a_opcode inside {tlul_pkg::PutFullData, tlul_pkg::PutPartialData});
+      ahb_o.haddr     = tl_i.a_address;
+      ahb_o.hsize     = tl_i.a_size;
+      ahb_o.hwdata    = tl_i.a_data;
+      ahb_o.hburst    = 3'b0;
+      ahb_o.hprot     = 4'b0;
+      ahb_o.hmastlock = 1'b0;
+      ahb_o.hready    = 1'b1;
     end else begin
       ahb_o.hsel      = 1'b0;
       ahb_o.haddr     = '0;

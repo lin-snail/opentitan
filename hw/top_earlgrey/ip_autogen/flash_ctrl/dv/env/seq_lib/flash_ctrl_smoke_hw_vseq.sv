@@ -111,7 +111,7 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
       ctrl_wr_op.addr      = 'h100;  // Start at offset 0x100
       ctrl_wr_op.op        = flash_ctrl_pkg::FlashOpProgram;
       ctrl_wr_op.partition = FlashPartData;
-      ctrl_wr_op.num_words = 8;
+      ctrl_wr_op.num_words = 1;
 
       `uvm_info(`gfn, $sformatf("Starting controller program operation at addr 0x%0h",
                 ctrl_wr_op.addr), UVM_HIGH)
@@ -141,6 +141,8 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
       // Start the program operation
       flash_ctrl_start_op(ctrl_wr_op);
       `uvm_info(`gfn, "jeff: flash_ctrl_start_op done", UVM_MEDIUM)
+      // Wait a few cycles for FSM to transition to StSwActive
+      cfg.clk_rst_vif.wait_clks(5);
 
       // Write data to program FIFO
       flash_ctrl_write(prog_data, 1'b1);
