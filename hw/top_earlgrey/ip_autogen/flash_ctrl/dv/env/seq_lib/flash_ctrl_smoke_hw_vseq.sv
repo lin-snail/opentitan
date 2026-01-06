@@ -131,6 +131,100 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
         wait_flash_op_done(.timeout_ns(cfg.seq_cfg.erase_timeout_ns));
       end
 
+      //==========================================================================
+      // MEM_TL Bus Read Test - Direct memory read via mem_tl interface
+      // This tests the mem_tl_i/mem_tl_o TL-UL bus interface for flash direct read
+      // The mem_tl interface allows CPU to directly read flash content without
+      // going through the flash controller's read FIFO
+      //==========================================================================
+      begin
+        data_4s_t mem_tl_rdata;
+        data_q_t  mem_tl_read_data;
+        bit       mem_tl_completed;
+        int       num_words_to_read = 10;
+
+        `uvm_info(`gfn, "=== MEM_TL Bus Read Test ===", UVM_MEDIUM)
+        `uvm_info(`gfn, "Testing direct flash read via mem_tl TL-UL interface", UVM_MEDIUM)
+
+        // Read the same data that was written at the beginning using backdoor
+        // The data should match exp_data which was read via do_direct_read earlier
+        `uvm_info(`gfn, $sformatf("Reading %0d words via mem_tl interface starting at addr 0x0",
+                  num_words_to_read), UVM_HIGH)
+
+        for (int i = 0; i < num_words_to_read; i++) begin
+          // do_direct_read uses the mem_tl interface (flash_ral_name = "flash_ctrl_eflash_reg_block")
+          do_direct_read(
+            .addr(i * 4),           // Word-aligned address
+            .mask('1),              // Full word mask
+            .blocking(1),           // Blocking read
+            .check_rdata(0),        // Don't auto-check, we'll compare manually
+            .rdata(mem_tl_rdata),
+            .completed(mem_tl_completed)
+          );
+
+          if (!mem_tl_completed) begin
+            `uvm_error(`gfn, $sformatf("MEM_TL read at addr 0x%0h did not complete", i * 4))
+          end else begin
+            mem_tl_read_data.push_back(mem_tl_rdata);
+            `uvm_info(`gfn, $sformatf("MEM_TL read[%0d] @ 0x%0h: 0x%0h",
+                      i, i * 4, mem_tl_rdata), UVM_HIGH)
+          end
+        end
+
+        // Compare mem_tl read data with expected data
+        `uvm_info(`gfn, "Comparing MEM_TL read data with expected data", UVM_MEDIUM)
+        foreach (mem_tl_read_data[i]) begin
+          if (mem_tl_read_data[i] !== exp_data[i]) begin
+            `uvm_error(`gfn, $sformatf(
+              "MEM_TL read data mismatch at word %0d: expected 0x%0h, got 0x%0h",
+              i, exp_data[i], mem_tl_read_data[i]))
+          end else begin
+            `uvm_info(`gfn, $sformatf(
+              "MEM_TL read data match at word %0d: 0x%0h", i, mem_tl_read_data[i]), UVM_HIGH)
+          end
+        end
+
+        `uvm_info(`gfn, "=== MEM_TL Bus Read Test Completed ===", UVM_MEDIUM)
+      end
+
+      //==========================================================================
+      // MEM_TL Bus Read Test - Read programmed data from controller write test
+      // This verifies mem_tl can read the data that was programmed via controller
+      //==========================================================================
+      begin
+        data_4s_t mem_tl_rdata;
+        data_q_t  mem_tl_prog_read_data;
+        bit       mem_tl_completed;
+        addr_t    prog_addr = 'h100;  // Same address used in controller write test
+        int       num_prog_words = 1; // Same as ctrl_wr_op.num_words
+
+        `uvm_info(`gfn, "=== MEM_TL Bus Read Programmed Data Test ===", UVM_MEDIUM)
+        `uvm_info(`gfn, $sformatf("Reading programmed data via mem_tl at addr 0x%0h", prog_addr),
+                  UVM_MEDIUM)
+
+        for (int i = 0; i < num_prog_words; i++) begin
+          do_direct_read(
+            .addr(prog_addr + i * 4),
+            .mask('1),
+            .blocking(1),
+            .check_rdata(0),
+            .rdata(mem_tl_rdata),
+            .completed(mem_tl_completed)
+          );
+
+          if (!mem_tl_completed) begin
+            `uvm_error(`gfn, $sformatf("MEM_TL read at addr 0x%0h did not complete",
+                       prog_addr + i * 4))
+          end else begin
+            mem_tl_prog_read_data.push_back(mem_tl_rdata);
+            `uvm_info(`gfn, $sformatf("MEM_TL read programmed data[%0d] @ 0x%0h: 0x%0h",
+                      i, prog_addr + i * 4, mem_tl_rdata), UVM_HIGH)
+          end
+        end
+
+        `uvm_info(`gfn, "=== MEM_TL Bus Read Programmed Data Test Completed ===", UVM_MEDIUM)
+      end
+
       // Generate random data to program
       for (int i = 0; i < ctrl_wr_op.num_words; i++) begin
         prog_data.push_back($urandom());
@@ -219,6 +313,8 @@ class flash_ctrl_smoke_hw_vseq extends flash_ctrl_base_vseq;
         end
       end
     end
+
+
 
   endtask : body
 

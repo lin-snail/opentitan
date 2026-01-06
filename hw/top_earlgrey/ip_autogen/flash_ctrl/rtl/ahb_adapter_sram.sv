@@ -41,6 +41,11 @@ module ahb_adapter_sram
   parameter bit SecFifoPtr        = 0,
   parameter bit EnableReadback    = 0,
   parameter bit DataXorAddr       = 0,
+  // TL-UL compatibility parameters (for interface compatibility with eflash)
+  parameter bit CmdIntgCheck      = 0,  // AHB has no integrity check, ignored
+  parameter bit EnableRspIntgGen  = 0,  // AHB has no integrity generation, ignored
+  parameter bit EnableDataIntgGen = 0,  // AHB has no integrity generation, ignored
+  parameter bit EnableDataIntgPt  = 0,  // AHB has no integrity passthrough, ignored
   localparam int WidthMult        = SramDw / AHB_DW,
   localparam int DataOutW         = SramDw
 ) (
@@ -51,13 +56,21 @@ module ahb_adapter_sram
   input   ahb_h2d_t           ahb_i,
   output  ahb_d2h_t           ahb_o,
 
+  // Instruction fetch enable (for eflash compatibility)
+  // Note: AHB protocol doesn't distinguish instruction fetch from data access
+  // This is kept for interface compatibility with the TL-UL version
+  input   mubi4_t             en_ifetch_i,
+
   // SRAM interface
   output logic                 req_o,
+  output logic [1:0]           req_type_o,  // Request type (for compatibility)
   input                        gnt_i,
   output logic                 we_o,
   output logic [SramAw-1:0]    addr_o,
   output logic [DataOutW-1:0]  wdata_o,
   output logic [DataOutW-1:0]  wmask_o,
+  // Integrity error output (always 0 for AHB, no integrity check)
+  output logic                 intg_error_o,
   input        [DataOutW-1:0]  rdata_i,
   input                        rvalid_i,
   input        [1:0]           rerror_i,
@@ -104,9 +117,18 @@ module ahb_adapter_sram
   // Unused signal handling
   // ===========================================================================
   logic unused_signals;
-  assign unused_signals = ^{readback_en_i, wr_collision_i, write_pending_i};
+  assign unused_signals = ^{readback_en_i, wr_collision_i, write_pending_i, en_ifetch_i,
+                            CmdIntgCheck, EnableRspIntgGen, EnableDataIntgGen, EnableDataIntgPt};
   assign compound_txn_in_progress_o = 1'b0;
   assign readback_error_o = 1'b0;
+  
+  // AHB has no integrity check mechanism, always output no error
+  assign intg_error_o = 1'b0;
+  
+  // Request type output (for compatibility with tlul_adapter_sram)
+  // 2'b00 = Data read, 2'b01 = Data write, 2'b10 = Instruction fetch
+  // Since AHB doesn't distinguish, we use write flag only
+  assign req_type_o = we_o ? 2'b01 : 2'b00;
 
   // ===========================================================================
   // Error Detection
