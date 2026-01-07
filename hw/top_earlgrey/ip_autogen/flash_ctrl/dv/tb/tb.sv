@@ -145,8 +145,8 @@ module tb;
     .core_tl_o(),
     .prim_tl_i(prim_tl_if.h2d),
     .prim_tl_o(prim_tl_if.d2h),
-    .mem_tl_i (eflash_tl_if.h2d),
-    .mem_tl_o (eflash_tl_if.d2h),
+    .mem_tl2ahb_i (eflash_tl_if.h2d),
+    .mem_tl2ahb_o (eflash_tl_if.d2h),
 
     // otp interface - use flash_ctrl_if.otp_rsp directly (initialized to avoid X)
     .otp_i(flash_ctrl_if.otp_rsp),

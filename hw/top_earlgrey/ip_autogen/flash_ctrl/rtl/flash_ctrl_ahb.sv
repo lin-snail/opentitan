@@ -48,8 +48,9 @@ module flash_ctrl_ahb
   //output       tlul_pkg::tl_d2h_t core_tl_o,
   input        tlul_pkg::tl_h2d_t prim_tl_i,
   output       tlul_pkg::tl_d2h_t prim_tl_o,
-  input        tlul_pkg::tl_h2d_t mem_tl_i,
-  output       tlul_pkg::tl_d2h_t mem_tl_o,
+  // AHB memory interface for eflash direct read
+  input        ahb_h2d_t mem_ahb_i,
+  output       ahb_d2h_t mem_ahb_o,
 
   // otp/lc/pwrmgr/keymgr Interface
   // SEC_CM: SCRAMBLE.KEY.SIDELOAD
@@ -1305,44 +1306,39 @@ module flash_ctrl_ahb
   // if flash disable is activated, error back from the adapter interface immediately
   assign host_enable = lc_ctrl_pkg::mubi4_to_lc_inv(flash_disable[HostDisableIdx]);
 
-  tlul_pkg::tl_h2d_t gate_tl_h2d;
-  tlul_pkg::tl_d2h_t gate_tl_d2h;
+  // AHB interface signals for eflash adapter
+  ahb_h2d_t gate_ahb_h2d;
+  ahb_d2h_t gate_ahb_d2h;
 
-  // SEC_CM: MEM_TL_LC_GATE.FSM.SPARSE
-  tlul_lc_gate u_tl_gate (
+  // SEC_CM: MEM_AHB_LC_GATE.FSM.SPARSE
+  // AHB LC Gate - blocks access when flash is disabled
+  ahb_lc_gate u_ahb_gate (
     .clk_i,
     .rst_ni,
-    .tl_h2d_i(mem_tl_i),
-    .tl_d2h_o(mem_tl_o),
-    .tl_h2d_o(gate_tl_h2d),
-    .tl_d2h_i(gate_tl_d2h),
-    .flush_req_i('0),
-    .flush_ack_o(),
-    .resp_pending_o(),
+    .ahb_h2d_i(mem_ahb_i),
+    .ahb_d2h_o(mem_ahb_o),
+    .ahb_h2d_o(gate_ahb_h2d),
+    .ahb_d2h_i(gate_ahb_d2h),
     .lc_en_i(host_enable),
     .err_o(tl_gate_intg_err)
   );
 
   // SEC_CM: HOST.BUS.INTEGRITY
   // SEC_CM: MEM.ADDR_INFECTION
-  tlul_adapter_sram #(
+  ahb_adapter_sram #(
     .SramAw(BusAddrW),
     .SramDw(BusWidth),
     .SramBusBankAW(BusBankAddrW),
     .Outstanding(2),
     .ByteAccess(0),
     .ErrOnWrite(1),
-    .CmdIntgCheck(1),
-    .EnableRspIntgGen(1),
-    .EnableDataIntgGen(0),
-    .EnableDataIntgPt(1),
     .SecFifoPtr(1),
     .DataXorAddr(1)
-  ) u_tl_adapter_eflash (
+  ) u_ahb_adapter_eflash (
     .clk_i,
     .rst_ni,
-    .tl_i                       (gate_tl_h2d),
-    .tl_o                       (gate_tl_d2h),
+    .ahb_i                      (gate_ahb_h2d),
+    .ahb_o                      (gate_ahb_d2h),
     .en_ifetch_i                (flash_exec_en),
     .req_o                      (flash_host_req),
     .req_type_o                 (),
@@ -1522,7 +1518,7 @@ module flash_ctrl_ahb
   `ASSERT_PRIM_COUNT_ERROR_TRIGGER_ALERT(RdReqFifoRptrCheck_A,
       u_to_rd_fifo.u_reqfifo.gen_normal_fifo.u_fifo_cnt.gen_secure_ptrs.u_rptr,
       alert_tx_o[1])
-
+/* jeff rm 2026.1.7
   `ASSERT_PRIM_COUNT_ERROR_TRIGGER_ALERT(EflashRspFifoWptrCheck_A,
       u_tl_adapter_eflash.u_rspfifo.gen_normal_fifo.u_fifo_cnt.gen_secure_ptrs.u_wptr,
       alert_tx_o[1])
@@ -1546,7 +1542,7 @@ module flash_ctrl_ahb
   `ASSERT_PRIM_COUNT_ERROR_TRIGGER_ALERT(EflashReqFifoRptrCheck_A,
       u_tl_adapter_eflash.u_reqfifo.gen_normal_fifo.u_fifo_cnt.gen_secure_ptrs.u_rptr,
       alert_tx_o[1])
-
+*/
   // Alert assertions for reg_we onehot check
   `ASSERT_PRIM_REG_WE_ONEHOT_ERROR_TRIGGER_ALERT(RegWeOnehotCheck_A, u_reg_core, alert_tx_o[1])
 

@@ -26,9 +26,13 @@ module flash_ctrl
   input        rst_ni,
   input        rst_shadowed_ni,
 
-  // AHB bus interface
+  // TL-UL to AHB bridge interface for core registers
   input        tlul_pkg::tl_h2d_t core_tl2ahb_i,
   output       tlul_pkg::tl_d2h_t core_tl2ahb_o,
+
+  // TL-UL to AHB bridge interface for memory (eflash direct read)
+  input        tlul_pkg::tl_h2d_t mem_tl2ahb_i,
+  output       tlul_pkg::tl_d2h_t mem_tl2ahb_o,
 
   input        clk_otp_i,
   input        rst_otp_ni,
@@ -98,6 +102,7 @@ module flash_ctrl
   ahb_h2d_t core_ahb_i;
   ahb_d2h_t core_ahb_o;
 
+  // TL-UL to AHB adapter for core registers
   tlul_to_ahb_adapter u_core_tl2ahb (
     .clk_i (clk_i),
     .rst_ni(rst_ni),
@@ -105,6 +110,19 @@ module flash_ctrl
     .tl_o  (core_tl2ahb_o),
     .ahb_o (core_ahb_i),
     .ahb_i (core_ahb_o)
+  );
+
+  ahb_h2d_t mem_ahb_i;
+  ahb_d2h_t mem_ahb_o;
+
+  // TL-UL to AHB adapter for memory interface (eflash direct read)
+  tlul_to_ahb_adapter u_mem_tl2ahb (
+    .clk_i (clk_i),
+    .rst_ni(rst_ni),
+    .tl_i  (mem_tl2ahb_i),
+    .tl_o  (mem_tl2ahb_o),
+    .ahb_o (mem_ahb_i),
+    .ahb_i (mem_ahb_o)
   );
 
   flash_ctrl_ahb #(
@@ -134,8 +152,8 @@ module flash_ctrl
     .lc_nvm_debug_en_i              (lc_nvm_debug_en_i),
     .prim_tl_i                      (prim_tl_i),
     .prim_tl_o                      (prim_tl_o),
-    .mem_tl_i                       (mem_tl_i),
-    .mem_tl_o                       (mem_tl_o),
+    .mem_ahb_i                      (mem_ahb_i),
+    .mem_ahb_o                      (mem_ahb_o),
     .otp_o                          (otp_o),
     .otp_i                          (otp_i),
     .rma_req_i                      (rma_req_i),
