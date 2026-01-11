@@ -510,28 +510,24 @@ module flash_ctrl_ahb
   // strategy has been identified
   assign prog_op_valid = op_start & prog_op;
 
-  tlul_pkg::tl_h2d_t prog_tl_h2d;
-  tlul_pkg::tl_d2h_t prog_tl_d2h;
+  flash_ahb_pkg::ahb_h2d_t prog_ahb_h2d;
+  flash_ahb_pkg::ahb_d2h_t prog_ahb_d2h;
   // the program path also needs an lc gate to error back when flash is disabled.
   // This is because tlul_adapter_sram does not actually have a way of signaling
   // write errors, only read errors.
   // SEC_CM: PROG_TL_LC_GATE.FSM.SPARSE
-/* jeff remove 2025.12.8
-  tlul_lc_gate u_prog_tl_gate (
+
+  ahb_lc_gate u_prog_ahb_gate (
     .clk_i,
     .rst_ni,
-    .tl_h2d_i('b0),//ahb_win_h2d[0]
-    .tl_d2h_o(), //ahb_win_d2h[0]
-    .tl_h2d_o(prog_tl_h2d),
-    .tl_d2h_i(prog_tl_d2h),
-    .flush_req_i('0),
-    .flush_ack_o(),
-    .resp_pending_o(),
+    .ahb_h2d_i(ahb_win_h2d[0]),
+    .ahb_d2h_o(ahb_win_d2h[0]),
+    .ahb_h2d_o(prog_ahb_h2d),
+    .ahb_d2h_i(prog_ahb_d2h),
     .lc_en_i(lc_ctrl_pkg::mubi4_to_lc_inv(flash_disable[ProgFifoIdx])),
     .err_o(tl_prog_gate_intg_err)
   );
-*/
-    assign tl_prog_gate_intg_err = 1'b0;
+
   ahb_adapter_sram #(
     .SramAw(1),          //address unused
     .SramDw(BusWidth),
@@ -540,8 +536,8 @@ module flash_ctrl_ahb
   ) u_to_prog_fifo (
     .clk_i,
     .rst_ni,
-    .ahb_i                      (ahb_win_h2d[0]),
-    .ahb_o                      (ahb_win_d2h[0]),
+    .ahb_i                      (prog_ahb_h2d),
+    .ahb_o                      (prog_ahb_d2h),
     .req_o                      (sw_wvalid),
     .gnt_i                      (sw_wready),
     .we_o                       (),
