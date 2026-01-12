@@ -22,6 +22,13 @@ filesets:
       - tb/tb.sv
     file_type: systemVerilogSource
 
+parameters:
+  PRIM_DEFAULT_IMPL:
+    datatype: str
+    default: prim_pkg::ImplBadbit0
+    paramtype: vlogdefine
+    description: "Select flash implementation (prim_pkg::ImplGeneric or prim_pkg::ImplBadbit0 for S40NEFA)"
+
 targets:
   default: &default_target
     toplevel: tb

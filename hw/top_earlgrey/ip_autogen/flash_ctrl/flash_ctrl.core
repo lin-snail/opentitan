@@ -14,11 +14,12 @@ filesets:
       - lowrisc:prim:all
       - lowrisc:prim:count
       - lowrisc:prim:edge_detector
-      - lowrisc:prim:flash
       - lowrisc:prim:flop_2sync
       - lowrisc:prim:gf_mult
       - lowrisc:prim:lc_sync
       - lowrisc:prim:lfsr
+      - lowrisc:prim:mubi
+      - lowrisc:prim:prim_pkg
       - lowrisc:prim:secded
       - lowrisc:prim:sparse_fsm
       - lowrisc:ip:otp_ctrl_pkg
@@ -44,6 +45,13 @@ filesets:
       - rtl/flash_phy_prog.sv
       - rtl/flash_phy_erase.sv
       - rtl/flash_phy_scramble.sv
+      # S40NEFA Flash Implementation
+      - rtl/prim_s40nefa_flash_pkg.sv
+      - rtl/prim_s40nefa_flash_bank.sv
+      - rtl/prim_s40nefa_flash.sv
+      - rtl/prim_flash.sv
+      - rtl/S40NEFA128KX150_S1_AG1.v
+      - rtl/S40NEFA8KX150_S1_AG1.v
     file_type: systemVerilogSource
 
   files_verilator_waiver:
